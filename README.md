@@ -12,7 +12,7 @@ enregistrer des publicités, des pages et des filtres, télécharger les vidéos
 1. Décompresser le zip dans un dossier qui ne bougera plus.
 2. Ouvrir `edge://extensions` (ou `chrome://extensions`) et activer **Mode développeur**.
 3. Cliquer **Charger l'élément décompressé** et choisir le dossier `hb-power-spy` (celui qui contient `manifest.json`).
-4. Ouvrir la Bibliothèque publicitaire : une barre mauve apparaît au-dessus de chaque publicité.
+4. Ouvrir la Bibliothèque publicitaire : une ligne avec le bouton mauve **Options** apparaît au-dessus de chaque publicité.
 
 Pour passer à une nouvelle version : décompresser par-dessus le même dossier, puis cliquer sur le bouton de rechargement
 de l'extension. Les données enregistrées sont gardées.

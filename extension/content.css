@@ -1,25 +1,59 @@
 /* HB Power Spy - styles injected in the Meta Ad Library. Everything is prefixed ssx-. */
 .ssx-bar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  padding: 6px 8px; margin: 0 0 6px 0;
-  background: #6D28D9; border-radius: 8px;
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px; margin: 0;
+  background: #fff; border-bottom: 1px solid #EEE8FA;
   font: 600 12px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  position: relative; z-index: 2;
+  position: relative; z-index: 3;
 }
-.ssx-brand { color: #fff; font-weight: 800; letter-spacing: .2px; margin-right: 2px; }
+.ssx-grow { flex: 1; }
+/* The label is drawn by CSS on purpose: it must not come back as card text. */
+.ssx-status {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 99px;
+  background: #F1F1F4; color: #55506A; font-weight: 700;
+}
+.ssx-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.ssx-status::after { content: attr(data-label); }
+.ssx-status.ssx-active { background: #E7F6EC; color: #17753A; }
+
 .ssx-btn {
   all: unset; box-sizing: border-box; cursor: pointer;
-  padding: 5px 9px; border-radius: 6px;
-  background: rgba(255, 255, 255, .12); color: #fff;
-  font: 600 12px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  height: 30px; padding: 0 9px; border-radius: 8px;
+  background: #fff; color: #1F1633; border: 1px solid #D6CCEE;
+  font: 600 12px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   white-space: nowrap;
 }
-.ssx-btn:hover { background: rgba(255, 255, 255, .22); }
-.ssx-btn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.ssx-btn:hover { background: #F7F3FE; border-color: #B9A6E8; }
+.ssx-btn:focus-visible { outline: 2px solid #6D28D9; outline-offset: 1px; }
 .ssx-btn[disabled] { opacity: .5; cursor: progress; }
-.ssx-btn.ssx-on { background: #fff; color: #6D28D9; }
-.ssx-btn.ssx-primary { background: #fff; color: #6D28D9; }
-.ssx-btn.ssx-primary:hover { background: #F3EDFF; }
+.ssx-ic { display: block; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ssx-icon { width: 32px; padding: 0; }
+.ssx-save.ssx-on { color: #6D28D9; border-color: #6D28D9; background: #F1EBFD; }
+.ssx-save.ssx-on .ssx-ic { fill: currentColor; }
+
+.ssx-dd { position: relative; display: inline-flex; }
+.ssx-split .ssx-dl { width: 32px; padding: 0; border-radius: 8px 0 0 8px; }
+.ssx-split .ssx-dl-more { width: 22px; padding: 0; border-radius: 0 8px 8px 0; margin-left: -1px; }
+.ssx-split .ssx-btn:hover, .ssx-split .ssx-btn:focus-visible { position: relative; z-index: 1; }
+.ssx-options { background: #6D28D9; color: #fff; border-color: #6D28D9; padding: 0 8px 0 12px; }
+.ssx-options:hover { background: #5B21B6; border-color: #5B21B6; }
+.ssx-options:focus-visible { outline-offset: 2px; }
+
+.ssx-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 2147482000;
+  min-width: 230px; padding: 4px; display: grid;
+  background: #fff; border: 1px solid #E4DCF5; border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(76, 29, 149, .22);
+}
+.ssx-item {
+  all: unset; box-sizing: border-box; cursor: pointer;
+  padding: 8px 10px; border-radius: 6px; color: #1F1633;
+  font: 600 13px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: nowrap;
+}
+.ssx-item:hover, .ssx-item:focus-visible { background: #F1EBFD; color: #5B21B6; }
+.ssx-item[disabled] { color: #A39DB5; cursor: default; background: none; }
 
 .ssx-panel {
   position: fixed; left: 16px; bottom: 16px; z-index: 2147483000;
@@ -39,7 +73,7 @@
 .ssx-panel.ssx-closed .ssx-panel-head { border-radius: 11px; cursor: pointer; }
 .ssx-panel.ssx-closed .ssx-panel-body { display: none; }
 .ssx-panel-body { padding: 10px 12px 12px; display: grid; gap: 8px; }
-.ssx-panel .ssx-btn { background: #F1EBFD; color: #6D28D9; }
+.ssx-panel .ssx-btn { background: #F1EBFD; color: #6D28D9; border-color: transparent; }
 .ssx-panel .ssx-btn:hover { background: #E6DBFB; }
 .ssx-panel .ssx-btn.ssx-primary { background: #6D28D9; color: #fff; }
 .ssx-panel .ssx-btn.ssx-primary:hover { background: #5B21B6; }

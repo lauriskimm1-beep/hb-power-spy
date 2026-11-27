@@ -1,9 +1,9 @@
-# HB Power Spy - Ad Library Saver (v0.4.1)
+# HB Power Spy - Ad Library Saver (v0.5.0)
 
 Extension Chrome pour la Bibliothèque publicitaire Meta (facebook.com/ads/library).
 
 ## Ce qu'elle fait
-- Une barre au-dessus de chaque publicité : **☆ Enregistrer**, **⬇ Télécharger** (vidéo et images), **👤 Page** (suivre l'annonceur), **🔗** copier le lien.
+- Une ligne au-dessus de chaque publicité : l'état (**Active**), l'icône **Enregistrer**, **Télécharger** (la flèche à côté choisit vidéo, image ou tout) et le bouton **Options** (enregistrer la page, voir toutes ses pubs, ouvrir la page ou le site, copier le lien ou le texte, ouvrir le dashboard).
 - Un panneau « HB Power Spy » en bas à gauche : **enregistrer le filtre en cours** (pays, mot-clé, statut, média, dates) et le rouvrir en un clic.
 - Un **dashboard** (icône de l'extension → « Ouvrir le dashboard ») : publicités enregistrées avec miniature, texte, CTA, domaine, tags et notes ; pages enregistrées ; filtres ; export / import.
 - Les fichiers téléchargés vont dans `Téléchargements/HB_Power_Spy/<Page>_<ID>.mp4`.
@@ -26,7 +26,7 @@ L'onglet **Pages** du dashboard contient les boutiques suivies : Zambie, Zimbabw
 1. Décompresser le fichier zip dans un dossier qui ne bougera plus.
 2. Ouvrir `chrome://extensions`, activer **Mode développeur** (en haut à droite).
 3. Cliquer **Charger l'extension non empaquetée** et choisir le dossier `hb-power-spy`.
-4. Ouvrir la Bibliothèque publicitaire : la barre mauve apparaît au-dessus de chaque publicité.
+4. Ouvrir la Bibliothèque publicitaire : une ligne avec le bouton mauve **Options** apparaît au-dessus de chaque publicité.
 
 Fonctionne aussi sur Edge et Brave (même procédure).
 
@@ -39,4 +39,4 @@ Dashboard → **Export / Import** → « Tout (JSON) » : envoyez le fichier à 
   (ou activez « Télécharger automatiquement » dans Paramètres).
 - Si « Télécharger » ne trouve pas la vidéo, lancez la lecture de la vidéo puis recliquez.
 - L'extension ne fait défiler ni ne collecte rien toute seule : elle n'enregistre que ce sur quoi vous cliquez.
-- Meta change régulièrement la structure de ses pages. Si la barre n'apparaît plus, il faudra mettre à jour `content.js`.
+- Meta change régulièrement la structure de ses pages. Si la ligne n'apparaît plus, il faudra mettre à jour `content.js`.

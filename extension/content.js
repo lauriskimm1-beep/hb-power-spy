@@ -1,5 +1,5 @@
 // HB Power Spy - content script for the Meta Ad Library (facebook.com/ads/library).
-// Adds a small toolbar on every ad card (save ad, download media, save page, copy link)
+// Adds a small row on every ad card (status, save, download, and an Options menu)
 // and a floating panel to save / re-open search filters.
 //
 // Meta's markup uses generated class names, so nothing here depends on classes:
@@ -99,7 +99,7 @@
   }
 
   function extract(root, id) {
-    const lines = visibleLines(root).filter((l) => !l.startsWith('HB Power Spy'));
+    const lines = visibleLines(root);
     const ad = { id, adUrl: 'https://www.facebook.com/ads/library/?id=' + id };
 
     ad.status = (lines.find((l) => STATUS_RE.test(l)) || '').trim();
@@ -191,18 +191,87 @@
   const pageOf = (ad) => ({ pageName: ad.pageName, pageUrl: ad.pageUrl || '', pageId: ad.pageId || '', country: ad.country || '' });
 
   // ---- toolbar ------------------------------------------------------------
+  // One quiet row per ad: status on the left; save, download and an "Options" menu on the right.
 
-  function button(label, title, onClick) {
-    const b = el('button', 'ssx-btn', label);
+  const SVG = 'http://www.w3.org/2000/svg';
+  const ICONS = {
+    bookmark: 'M7 3.5h10a1 1 0 0 1 1 1V20.5l-6-3.8-6 3.8V4.5a1 1 0 0 1 1-1z',
+    download: 'M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14',
+    caret: 'M7 10l5 5 5-5',
+  };
+  function icon(name, size) {
+    const s = document.createElementNS(SVG, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('width', size || 16);
+    s.setAttribute('height', size || 16);
+    s.setAttribute('aria-hidden', 'true');
+    s.setAttribute('class', 'ssx-ic ssx-ic-' + name);
+    const p = document.createElementNS(SVG, 'path');
+    p.setAttribute('d', ICONS[name]);
+    s.appendChild(p);
+    return s;
+  }
+
+  function button(cls, title, onClick, ...children) {
+    const b = el('button', 'ssx-btn ' + cls);
     b.type = 'button';
     b.title = title;
+    b.setAttribute('aria-label', title);
+    b.append(...children);
     b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); onClick(b); });
     return b;
+  }
+
+  // Dropdown menus: only one open at a time; closed by a click elsewhere or Escape.
+  let openMenu = null;
+  function closeMenu() {
+    if (!openMenu) return;
+    openMenu.menu.remove();
+    openMenu.trigger.setAttribute('aria-expanded', 'false');
+    openMenu = null;
+  }
+  document.addEventListener('click', (e) => { if (openMenu && !openMenu.menu.contains(e.target)) closeMenu(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openMenu) { const t = openMenu.trigger; closeMenu(); t.focus(); } }, true);
+
+  // items: [{ label, hint, disabled, run }]
+  function toggleMenu(trigger, host, items) {
+    const wasOpen = openMenu && openMenu.trigger === trigger;
+    closeMenu();
+    if (wasOpen) return;
+    const menu = el('div', 'ssx-menu');
+    menu.setAttribute('role', 'menu');
+    items.forEach((it) => {
+      const b = el('button', 'ssx-item', it.label);
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      if (it.hint) b.title = it.hint;
+      if (it.disabled) b.disabled = true;
+      b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); closeMenu(); it.run(); });
+      menu.appendChild(b);
+    });
+    host.appendChild(menu);
+    trigger.setAttribute('aria-expanded', 'true');
+    openMenu = { menu, trigger };
   }
 
   async function pageKeyOf(ad) {
     const r = await send({ type: 'pageKey', page: pageOf(ad) });
     return r.ok ? r.key : '';
+  }
+
+  const copy = async (text, done) => {
+    try { await navigator.clipboard.writeText(text); toast(done, 'ok'); }
+    catch (_) { toast(text.slice(0, 200)); }
+  };
+
+  function pageAdsUrl(ad) {
+    const u = new URL('https://www.facebook.com/ads/library/');
+    u.searchParams.set('active_status', 'active');
+    u.searchParams.set('ad_type', 'all');
+    u.searchParams.set('country', ad.country || 'ALL');
+    if (ad.pageId) u.searchParams.set('view_all_page_id', ad.pageId);
+    else { u.searchParams.set('q', ad.pageName); u.searchParams.set('search_type', 'keyword_exact_phrase'); }
+    return u.href;
   }
 
   function decorate({ id, root }) {
@@ -211,10 +280,21 @@
     if (old) old.remove();
     root.dataset.ssxId = id;
 
+    // Read the status before our own row exists; its label is drawn by CSS so it never
+    // comes back as card text when the ad is read again.
+    const statusLine = visibleLines(root).find((l) => STATUS_RE.test(l)) || '';
     const bar = el('div', 'ssx-bar');
-    bar.appendChild(el('span', 'ssx-brand', 'HB Power Spy'));
+    if (statusLine) {
+      const active = /^(Active|Actif|Activo|Aktiv|نشط)$/i.test(statusLine);
+      const pill = el('span', 'ssx-status' + (active ? ' ssx-active' : ''));
+      pill.dataset.label = active ? 'Active' : 'Inactive';
+      pill.setAttribute('role', 'img');
+      pill.setAttribute('aria-label', active ? 'Publicité active' : 'Publicité inactive');
+      bar.appendChild(pill);
+    }
+    bar.appendChild(el('span', 'ssx-grow'));
 
-    const saveBtn = button('', 'Enregistrer cette publicité', async (b) => {
+    const saveBtn = button('ssx-icon ssx-save', 'Enregistrer cette publicité', async (b) => {
       if (state.adIds.has(id)) {
         const r = await send({ type: 'removeAd', id });
         if (r.ok) { state.adIds.delete(id); toast('Publicité retirée'); }
@@ -230,19 +310,39 @@
         } else toast('Erreur : ' + r.error, 'err');
       }
       paint();
-    });
+    }, icon('bookmark'));
 
-    const dlBtn = button('⬇ Télécharger', 'Télécharger la vidéo / les images de cette publicité', async (b) => {
+    // kind: 'all' | 'video' | 'image'
+    async function download(kind) {
       const ad = extract(root, id);
-      if (!ad.media.length) { toast('Aucun média trouvé. Lancez la vidéo puis réessayez.', 'err'); return; }
-      b.disabled = true;
-      const r = await send({ type: 'download', ad });
-      b.disabled = false;
+      const media = ad.media.filter((m) => kind === 'all' || m.type === kind);
+      if (!media.length) {
+        toast(kind === 'image' ? 'Aucune image sur cette publicité.' : 'Aucune vidéo trouvée. Lancez la vidéo puis réessayez.', 'err');
+        return;
+      }
+      dlBtn.disabled = true;
+      const r = await send({ type: 'download', ad: { ...ad, media } });
+      dlBtn.disabled = false;
       if (r.ok && r.started.length) toast(`${r.started.length} fichier(s) en téléchargement`, 'ok');
       else toast('Téléchargement impossible' + (r.error ? ' : ' + r.error : ''), 'err');
-    });
+    }
 
-    const pageBtn = button('', 'Enregistrer cette page (annonceur)', async () => {
+    const dlWrap = el('span', 'ssx-dd ssx-split');
+    const dlBtn = button('ssx-dl', 'Télécharger la vidéo / les images de cette publicité', () => download('all'), icon('download'));
+    const dlMore = button('ssx-dl-more', 'Choisir quoi télécharger', (b) => {
+      const media = extract(root, id).media;
+      const v = media.filter((m) => m.type === 'video').length;
+      const i = media.filter((m) => m.type === 'image').length;
+      toggleMenu(b, dlWrap, [
+        { label: v > 1 ? `Vidéos (${v})` : 'Vidéo', disabled: !v, hint: v ? '' : 'Lancez la vidéo puis réessayez', run: () => download('video') },
+        { label: i > 1 ? `Images (${i})` : 'Image', disabled: !i, run: () => download('image') },
+        { label: 'Tout télécharger', disabled: !media.length, run: () => download('all') },
+      ]);
+    }, icon('caret', 14));
+    dlMore.setAttribute('aria-haspopup', 'menu');
+    dlWrap.append(dlBtn, dlMore);
+
+    async function togglePage() {
       const ad = extract(root, id);
       if (!ad.pageName && !ad.pageId) { toast('Page introuvable sur cette carte', 'err'); return; }
       const key = await pageKeyOf(ad);
@@ -256,26 +356,38 @@
         else toast('Erreur : ' + r.error, 'err');
       }
       paintAll();
-    });
+    }
 
-    const linkBtn = button('🔗', 'Copier le lien de la publicité', async () => {
-      const url = 'https://www.facebook.com/ads/library/?id=' + id;
-      try { await navigator.clipboard.writeText(url); toast('Lien copié', 'ok'); }
-      catch (_) { toast(url); }
-    });
+    const optWrap = el('span', 'ssx-dd');
+    const optBtn = button('ssx-options', 'Options de cette publicité', (b) => {
+      const ad = extract(root, id);
+      const hasPage = !!(ad.pageName || ad.pageId);
+      const pSaved = !!root.__ssxKey && state.pageKeys.has(root.__ssxKey);
+      const go = (url) => () => window.open(url, '_blank', 'noopener');
+      toggleMenu(b, optWrap, [
+        { label: pSaved ? 'Retirer la page ✓' : 'Enregistrer la page', disabled: !hasPage, run: togglePage },
+        { label: 'Voir toutes les pubs de la page', disabled: !hasPage, run: go(pageAdsUrl(ad)) },
+        { label: 'Ouvrir la page Facebook', disabled: !ad.pageUrl, run: go(ad.pageUrl) },
+        { label: 'Ouvrir le site de la boutique', disabled: !ad.landingUrl, hint: ad.domain || '', run: go(ad.landingUrl) },
+        { label: 'Copier le lien de la publicité', run: () => copy(ad.adUrl, 'Lien copié') },
+        { label: 'Copier le texte', disabled: !ad.text, run: () => copy(ad.text, 'Texte copié') },
+        { label: 'Ouvrir le dashboard', run: () => send({ type: 'openDashboard' }) },
+      ]);
+    }, el('span', null, 'Options'), icon('caret', 14));
+    optBtn.setAttribute('aria-haspopup', 'menu');
+    optWrap.appendChild(optBtn);
 
     function paint() {
       const saved = state.adIds.has(id);
-      saveBtn.textContent = saved ? '★ Enregistrée' : '☆ Enregistrer';
       saveBtn.classList.toggle('ssx-on', saved);
-      const pSaved = !!root.__ssxKey && state.pageKeys.has(root.__ssxKey);
-      pageBtn.textContent = pSaved ? '👤 Page ✓' : '👤 Page';
-      pageBtn.classList.toggle('ssx-on', pSaved);
+      saveBtn.setAttribute('aria-pressed', String(saved));
+      saveBtn.title = saved ? 'Publicité enregistrée — cliquer pour la retirer' : 'Enregistrer cette publicité';
+      saveBtn.setAttribute('aria-label', saveBtn.title);
     }
     root.__ssxPaint = paint;
-    pageKeyOf(pageOf(extract(root, id))).then((k) => { root.__ssxKey = k; paint(); });
+    pageKeyOf(pageOf(extract(root, id))).then((k) => { root.__ssxKey = k; });
 
-    bar.append(saveBtn, dlBtn, pageBtn, linkBtn);
+    bar.append(saveBtn, dlWrap, optWrap);
     root.prepend(bar);
     paint();
   }
