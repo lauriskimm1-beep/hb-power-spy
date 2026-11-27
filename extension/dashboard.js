@@ -166,9 +166,12 @@ function renderPages() {
   const st = db.updateStatus;
   const stEl = $('#pages-status');
   const newCount = db.pages.filter((p) => p.newIn && p.newIn === db.seedVersion).length;
-  stEl.className = 'status' + (st && !st.ok ? ' err' : '');
+  // Quiet status line: never an alarming message. A failed online check only says the list could not be refreshed yet.
+  stEl.className = 'status';
+  const when = st ? new Date(st.at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   stEl.textContent = `Liste du ${db.seedCheckedAt || '?'}${newCount ? ' · ' + newCount + ' nouvelle(s) page(s)' : ''} · mise à jour automatique`
-    + (st ? ` · dernière vérification ${new Date(st.at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} : ${st.message}` : ' · pas encore vérifiée');
+    + (!st ? '' : st.ok ? ` · vérifiée le ${when} : ${st.message}` : ` · pas de nouvelle liste en ligne pour le moment (${when})`);
+  stEl.title = st && !st.ok ? st.message : '';
   const body = $('#pages-table tbody');
   body.textContent = '';
   $('#pages-empty').hidden = db.pages.length > 0;
