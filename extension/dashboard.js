@@ -1,0 +1,386 @@
+// HB Power Spy - dashboard (saved ads, pages, filter presets, export / import, settings).
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const send = (msg) => chrome.runtime.sendMessage(msg);
+
+const db = { ads: [], pages: [], presets: [], settings: {} };
+
+async function load() {
+  const all = await chrome.storage.local.get(null);
+  db.ads = []; db.pages = [];
+  for (const [k, v] of Object.entries(all)) {
+    if (k.startsWith('ad:')) db.ads.push(v);
+    else if (k.startsWith('page:')) db.pages.push(v);
+  }
+  db.presets = all.presets || [];
+  db.seedCheckedAt = all.seedCheckedAt || '';
+  db.seedVersion = all.seedVersion || '';
+  db.updateStatus = all.updateStatus || null;
+  db.settings = { autoDownload: false, folder: 'HB Power Spy', ...(all.settings || {}) };
+}
+
+const fmtDate = (ts) => (ts ? new Date(ts).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+
+function fillSelect(sel, values, firstLabel) {
+  const cur = sel.value;
+  sel.textContent = '';
+  sel.append(new Option(firstLabel, ''));
+  values.forEach((v) => sel.append(new Option(v, v)));
+  if (values.includes(cur)) sel.value = cur;
+}
+
+// ---- ads ------------------------------------------------------------------
+
+function renderAds() {
+  $('#n-ads').textContent = db.ads.length;
+  fillSelect($('#ads-country'), Array.from(new Set(db.ads.map((a) => a.country).filter(Boolean))).sort(), 'Tous les pays');
+  fillSelect($('#ads-tag'), Array.from(new Set(db.ads.flatMap((a) => a.tags || []))).sort(), 'Tous les tags');
+
+  const q = $('#ads-q').value.trim().toLowerCase();
+  const country = $('#ads-country').value;
+  const media = $('#ads-media').value;
+  const tag = $('#ads-tag').value;
+  const sort = $('#ads-sort').value;
+
+  let list = db.ads.filter((a) => {
+    if (country && a.country !== country) return false;
+    if (media && a.mediaType !== media) return false;
+    if (tag && !(a.tags || []).includes(tag)) return false;
+    if (q) {
+      const hay = [a.pageName, a.text, a.linkTitle, a.domain, a.cta, a.note, a.id, (a.tags || []).join(' '), a.query].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  list.sort(sort === 'page'
+    ? (a, b) => (a.pageName || '').localeCompare(b.pageName || '')
+    : sort === 'started'
+      ? (a, b) => (b.started || '').localeCompare(a.started || '')
+      : (a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+
+  $('#ads-sub').textContent = `${list.length} sur ${db.ads.length} publicité(s)`;
+  const grid = $('#ads-grid');
+  grid.textContent = '';
+  $('#ads-empty').hidden = db.ads.length > 0;
+  const tpl = $('#tpl-ad');
+  for (const a of list) {
+    const node = tpl.content.firstElementChild.cloneNode(true);
+    const img = $('img', node);
+    if (a.thumb) img.src = a.thumb; else img.hidden = true;
+    $('.thumb', node).href = a.adUrl;
+    $('.badge', node).textContent = a.mediaType === 'video' ? 'Vidéo' : a.mediaType === 'carousel' ? 'Carrousel' : a.mediaType === 'image' ? 'Image' : 'Sans média';
+    $('.ad-page', node).textContent = a.pageName || '(page inconnue)';
+    $('.ad-page', node).title = a.pageName || '';
+    $('.ad-meta', node).textContent = [a.country, a.status, a.started].filter(Boolean).join(' · ');
+    $('.ad-text', node).textContent = a.text || '';
+    $('.ad-link', node).textContent = [a.cta, a.domain, a.linkTitle].filter(Boolean).join(' · ');
+    $('.ad-link', node).title = a.landingUrl || '';
+    $('.ad-open', node).href = a.adUrl;
+
+    const tags = $('.ad-tags', node);
+    tags.value = (a.tags || []).join(', ');
+    tags.addEventListener('change', async () => {
+      a.tags = Array.from(new Set(tags.value.split(',').map((s) => s.trim()).filter(Boolean))).slice(0, 12);
+      await chrome.storage.local.set({ ['ad:' + a.id]: a });
+    });
+    const note = $('.ad-note', node);
+    note.value = a.note || '';
+    note.addEventListener('change', async () => { a.note = note.value.slice(0, 1000); await chrome.storage.local.set({ ['ad:' + a.id]: a }); });
+
+    const dl = $('.ad-dl', node);
+    if (!(a.media || []).length) dl.hidden = true;
+    dl.addEventListener('click', async () => {
+      dl.textContent = '...';
+      const r = await send({ type: 'download', ad: a });
+      dl.textContent = r && r.ok && r.started.length ? `Lancé (${r.started.length})` : 'Lien expiré ? Ouvrez dans Meta';
+    });
+    $('.ad-del', node).addEventListener('click', async () => {
+      await send({ type: 'removeAd', id: a.id });
+    });
+    grid.appendChild(node);
+  }
+}
+
+// ---- pages ----------------------------------------------------------------
+
+const COUNTRY_NAMES = { ZM: 'Zambie', ZW: 'Zimbabwe', ZA: 'Afrique du Sud', TZ: 'Tanzanie', KE: 'Kenya', UG: 'Ouganda', MA: 'Maroc', CI: "Côte d'Ivoire", SN: 'Sénégal', ALL: 'Tous pays' };
+const COUNTRY_ORDER = ['ZM', 'ZW', 'ZA', 'TZ', 'KE', 'UG'];
+const TIER_LABEL = { A: 'Oui', B: 'En partie', C: 'À vérifier' };
+const FLAGS = new Set('dz ao bj bw bf bi cv cm cf td km cd cg ci dj eg gq er sz et ga gm gh gn gw ke ls lr ly mg mw ml mr mu ma mz na ne ng rw st sn sc sl so za ss sd tz tg tn ug zm zw fr us gb de es it ae sa qa kw tr ca be ch pt nl in pk bd'.split(' '));
+function flagEl(cc) {
+  const code = String(cc || '').toLowerCase();
+  if (!FLAGS.has(code)) { const s = document.createElement('span'); s.className = 'flag-txt'; s.textContent = cc; return s; }
+  const img = document.createElement('img');
+  img.className = 'flag'; img.src = `flags/${code}.svg`; img.alt = cname(cc); img.width = 20; img.height = 15;
+  return img;
+}
+const TIER_TITLE = {
+  A: 'Oui : le paiement à la livraison (COD) est écrit dans la plupart de ses publicités',
+  B: 'En partie : le paiement à la livraison est écrit dans une partie seulement de ses publicités',
+  C: "À vérifier : boutique locale, mais le paiement à la livraison n'est pas écrit dans ses publicités",
+};
+const cname = (cc) => COUNTRY_NAMES[cc] || cc;
+const libFor = (p, cc) => p.pageId
+  ? `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc || 'ALL'}&is_targeted_country=false&media_type=all&search_type=page&view_all_page_id=${p.pageId}`
+  : `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${cc || 'ALL'}&q=${encodeURIComponent(p.pageName || '')}&search_type=keyword_unordered`;
+const pageCountries = (p) => {
+  const list = Array.from(new Set([...(p.countries || []), ...Object.keys(p.stats || {})]));
+  return list.sort((a, b) => ((p.stats || {})[b] || 0) - ((p.stats || {})[a] || 0) || a.localeCompare(b));
+};
+const topAds = (p) => Math.max(0, ...Object.values(p.stats || {}));
+
+function filteredPages() {
+  const q = $('#pages-q').value.trim().toLowerCase();
+  const cc = $('#pages-country').value;
+  const src = $('#pages-src').value;
+  return db.pages
+    .filter((p) => {
+      if (cc && !pageCountries(p).includes(cc)) return false;
+      if (src === 'new' && !(p.newIn && p.newIn === db.seedVersion)) return false;
+      if (src === 'cod-list' && p.source !== 'cod-list') return false;
+      if (src === 'mine' && p.source === 'cod-list') return false;
+      if (src === 'multi' && pageCountries(p).length < 2) return false;
+      if (q && ![p.pageName, p.pageId, p.note, (p.titles || []).join(' ')].join(' ').toLowerCase().includes(q)) return false;
+      return true;
+    })
+    .sort((a, b) => (cc
+      ? ((b.stats || {})[cc] || 0) - ((a.stats || {})[cc] || 0)
+      : topAds(b) - topAds(a)) || (b.savedAt || 0) - (a.savedAt || 0));
+}
+
+function renderPages() {
+  $('#n-pages').textContent = db.pages.length;
+  const present = new Set(db.pages.flatMap(pageCountries));
+  const codes = [...COUNTRY_ORDER.filter((c) => present.has(c)), ...Array.from(present).filter((c) => !COUNTRY_ORDER.includes(c)).sort()];
+  const sel = $('#pages-country');
+  const cur = sel.value;
+  sel.textContent = '';
+  sel.append(new Option('Tous les pays', ''));
+  codes.forEach((c) => sel.append(new Option(`${cname(c)} (${db.pages.filter((p) => pageCountries(p).includes(c)).length})`, c)));
+  if (codes.includes(cur)) sel.value = cur;
+
+  const cc = sel.value;
+  const list = filteredPages();
+  const seedDate = db.seedCheckedAt ? ` · liste COD comptée le ${db.seedCheckedAt}` : '';
+  $('#pages-sub').textContent = `${list.length} sur ${db.pages.length} page(s)${cc ? ' · ' + cname(cc) + ', triées par publicités actives' : ''}${seedDate}. Cliquez sur un pays pour ouvrir ses publicités actives dans Meta.`;
+  const st = db.updateStatus;
+  const stEl = $('#pages-status');
+  const newCount = db.pages.filter((p) => p.newIn && p.newIn === db.seedVersion).length;
+  stEl.className = 'status' + (st && !st.ok ? ' err' : '');
+  stEl.textContent = `Liste du ${db.seedCheckedAt || '?'}${newCount ? ' · ' + newCount + ' nouvelle(s) page(s)' : ''} · mise à jour automatique`
+    + (st ? ` · dernière vérification ${new Date(st.at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} : ${st.message}` : ' · pas encore vérifiée');
+  const body = $('#pages-table tbody');
+  body.textContent = '';
+  $('#pages-empty').hidden = db.pages.length > 0;
+  $('#view-pages .table-wrap').hidden = db.pages.length === 0;
+  const td = (child) => { const t = document.createElement('td'); if (typeof child === 'string') t.textContent = child; else if (child) t.appendChild(child); return t; };
+
+  for (const p of list) {
+    const tr = document.createElement('tr');
+    tr.dataset.key = p.key;
+
+    const nameBox = document.createElement('div');
+    const a = document.createElement('a');
+    a.className = 'pname'; a.href = libFor(p, cc || pageCountries(p)[0]); a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = p.pageName || p.pageId; a.title = 'Voir ses publicités actives dans Meta';
+    const id = document.createElement('span'); id.className = 'pid'; id.textContent = p.pageId ? 'ID ' + p.pageId : 'ID inconnu';
+    nameBox.append(a, id);
+
+    const chips = document.createElement('div'); chips.className = 'chips';
+    for (const c of pageCountries(p)) {
+      const chip = document.createElement('a');
+      chip.className = 'chip' + (c === cc ? ' cur' : '');
+      chip.href = libFor(p, c); chip.target = '_blank'; chip.rel = 'noopener';
+      const n = (p.stats || {})[c];
+      chip.title = `${cname(c)}${n ? ' : ' + n + ' publicités actives le ' + (p.checkedAt || '') : ''} - cliquer pour les voir dans Meta`;
+      chip.append(flagEl(c));
+      if (n) { const b = document.createElement('b'); b.textContent = String(n); chip.append(b); }
+      chips.appendChild(chip);
+    }
+    if (p.newIn && p.newIn === db.seedVersion) { const nw = document.createElement('span'); nw.className = 'chip new'; nw.textContent = 'Nouveau'; nw.title = 'Ajoutée par la dernière mise à jour'; chips.prepend(nw); }
+    if (p.dropped) { const g = document.createElement('span'); g.className = 'chip gone'; g.textContent = 'sortie de la liste le ' + p.dropped; chips.appendChild(g); }
+    if (p.otherAds > 0 && !p.dropped) { const o = document.createElement('span'); o.className = 'chip other'; o.textContent = `🌍 +${p.otherAds}`; o.title = `${p.otherAds} publicités actives dans d'autres pays que ces 6`; chips.appendChild(o); }
+
+    const cod = document.createElement('span');
+    if (p.tier) { cod.className = 'tag-cod ' + p.tier; cod.textContent = TIER_LABEL[p.tier] || p.tier; cod.title = TIER_TITLE[p.tier] || ''; }
+    const openLib = document.createElement('a');
+    openLib.className = 'btn primary'; openLib.target = '_blank'; openLib.rel = 'noopener';
+    openLib.href = libFor(p, cc || 'ALL');
+    openLib.textContent = 'Ouvrir dans Ad Library';
+    openLib.title = cc ? `Ses publicités actives en ${cname(cc)}` : 'Toutes ses publicités actives (tous pays)';
+    if ((p.titles || []).length) a.title = 'Produits : ' + p.titles.join(' · ');
+
+    const note = document.createElement('input');
+    note.type = 'text'; note.value = p.note || ''; note.placeholder = 'Note...'; note.maxLength = 300;
+    note.addEventListener('change', async () => { p.note = note.value; await chrome.storage.local.set({ ['page:' + p.key]: p }); });
+    const del = document.createElement('button');
+    del.className = 'btn'; del.textContent = 'Retirer';
+    del.addEventListener('click', () => send({ type: 'removePage', key: p.key }));
+
+    tr.append(td(nameBox), td(chips), td(p.tier ? cod : ''), td(openLib), td(note), td(del));
+    body.appendChild(tr);
+  }
+}
+
+// ---- presets --------------------------------------------------------------
+
+function renderPresets() {
+  $('#n-presets').textContent = db.presets.length;
+  const list = $('#presets-list');
+  list.textContent = '';
+  $('#presets-empty').hidden = db.presets.length > 0;
+  db.presets.forEach((p) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const h = document.createElement('h3'); h.textContent = p.name;
+    const facets = document.createElement('div'); facets.className = 'facets';
+    Object.entries(p.facets || {}).forEach(([k, v]) => { const s = document.createElement('span'); s.className = 'facet'; s.textContent = `${k} : ${v}`; facets.appendChild(s); });
+    const row = document.createElement('div'); row.className = 'row';
+    const open = document.createElement('a'); open.className = 'btn primary'; open.href = p.url; open.target = '_blank'; open.rel = 'noopener'; open.textContent = 'Ouvrir dans Meta';
+    const ren = document.createElement('button'); ren.className = 'btn'; ren.textContent = 'Renommer';
+    ren.addEventListener('click', () => {
+      const input = document.createElement('input'); input.type = 'text'; input.value = p.name; input.maxLength = 80;
+      h.replaceWith(input); input.focus(); input.select();
+      const done = () => send({ type: 'renamePreset', id: p.id, name: input.value });
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+      input.addEventListener('blur', done, { once: true });
+    });
+    const del = document.createElement('button'); del.className = 'btn'; del.textContent = 'Supprimer';
+    del.addEventListener('click', () => send({ type: 'deletePreset', id: p.id }));
+    const date = document.createElement('span'); date.className = 'muted'; date.textContent = fmtDate(p.createdAt);
+    row.append(open, ren, del, date);
+    card.append(h, facets, row);
+    list.appendChild(card);
+  });
+}
+
+// ---- export / import ------------------------------------------------------
+
+function saveFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+const csvCell = (v) => { const s = String(v == null ? '' : v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const toCsv = (rows) => '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+const stamp = () => new Date().toISOString().slice(0, 10);
+
+function exportJson() {
+  return JSON.stringify({ app: 'HB Power Spy', version: 1, exportedAt: new Date().toISOString(), ads: db.ads, pages: db.pages, presets: db.presets }, null, 1);
+}
+function adsCsv() {
+  const head = ['Library ID', 'Page', 'Page ID', 'Pays', 'Statut', 'Début de diffusion', 'Média', 'CTA', 'Domaine', 'Lien de destination', 'Titre', 'Texte', 'Tags', 'Note', 'Lien Ad Library', 'Enregistrée le'];
+  return toCsv([head, ...db.ads.map((a) => [a.id, a.pageName, a.pageId, a.country, a.status, a.started, a.mediaType, a.cta, a.domain, a.landingUrl, a.linkTitle, a.text, (a.tags || []).join(' | '), a.note, a.adUrl, fmtDate(a.savedAt)])]);
+}
+function pagesCsv() {
+  const head = ['Page', 'Page ID', 'Pays', ...COUNTRY_ORDER.map((c) => 'Pubs actives ' + c), 'Pubs actives tous pays', 'COD', 'Produits', 'Note', 'Source', 'Compté le', 'Lien Ad Library'];
+  return toCsv([head, ...db.pages.map((p) => [p.pageName, p.pageId, pageCountries(p).join(' | '), ...COUNTRY_ORDER.map((c) => (p.stats || {})[c] || ''), p.allAds || '',
+    TIER_LABEL[p.tier] || '', (p.titles || []).join(' | '), p.note, p.source === 'cod-list' ? 'Liste COD' : 'Ajoutée', p.checkedAt || fmtDate(p.savedAt), libFor(p, pageCountries(p)[0])])]);
+}
+
+async function importJson(text) {
+  const data = JSON.parse(text);
+  if (!data || !['HB Power Spy', 'ShoppSpy'].includes(data.app)) throw new Error("Ce fichier n'est pas un export HB Power Spy");
+  const cur = await chrome.storage.local.get(null);
+  const put = {};
+  let ads = 0, pages = 0, presets = 0;
+  for (const a of data.ads || []) {
+    if (!a || !/^\d{6,20}$/.test(String(a.id))) continue;
+    if (!cur['ad:' + a.id]) { put['ad:' + a.id] = a; ads++; }
+  }
+  for (const p of data.pages || []) {
+    if (!p || !p.key || typeof p.key !== 'string') continue;
+    if (!cur['page:' + p.key]) { put['page:' + p.key] = p; pages++; }
+  }
+  const have = new Set((cur.presets || []).map((p) => p.url));
+  const merged = [...(cur.presets || [])];
+  for (const p of data.presets || []) {
+    if (!p || typeof p.url !== 'string' || !p.url.startsWith('https://www.facebook.com/ads/library/')) continue;
+    if (!have.has(p.url)) { merged.push(p); have.add(p.url); presets++; }
+  }
+  put.presets = merged;
+  await chrome.storage.local.set(put);
+  return { ads, pages, presets };
+}
+
+// ---- boot -----------------------------------------------------------------
+
+function renderSettings() {
+  $('#set-auto').checked = !!db.settings.autoDownload;
+  $('#set-folder').value = db.settings.folder || 'HB Power Spy';
+}
+function renderBanner() {
+  const st = db.updateStatus;
+  const el = $('#new-version');
+  el.textContent = '';
+  el.hidden = !(st && st.newExtension);
+  if (el.hidden) return;
+  const a = document.createElement('a');
+  a.href = st.downloadUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Télécharger la version ' + st.newExtension;
+  el.append(document.createTextNode(`Une nouvelle version de l'extension est disponible (vous avez la ${chrome.runtime.getManifest().version}). `), a,
+    document.createTextNode(' - décompressez-la par-dessus le dossier actuel puis rechargez l\'extension.'));
+}
+function renderAll() { renderAds(); renderPages(); renderPresets(); renderSettings(); renderBanner(); }
+
+function show(view) {
+  $$('.view').forEach((v) => { v.hidden = v.id !== 'view-' + view; });
+  $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+  if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  $('#ver').textContent = 'v' + chrome.runtime.getManifest().version + ' · données locales';
+  $$('#nav button').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+  ['#ads-q', '#ads-country', '#ads-media', '#ads-tag', '#ads-sort'].forEach((s) => $(s).addEventListener('input', renderAds));
+  ['#pages-q', '#pages-country', '#pages-src'].forEach((s) => $(s).addEventListener('input', renderPages));
+  $('#pages-update').addEventListener('click', async (e) => {
+    e.target.disabled = true; e.target.textContent = 'Vérification...';
+    await send({ type: 'checkUpdate' });
+    e.target.disabled = false; e.target.textContent = 'Vérifier la mise à jour';
+  });
+  $('#seed-file').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    let msg;
+    try {
+      const r = await send({ type: 'applySeedFile', seed: JSON.parse(await f.text()) });
+      msg = r && r.ok ? `Liste du ${r.checkedAt} chargée : ${r.added} nouvelle(s) page(s), ${r.seeded} au total.` : 'Import impossible : ' + (r && r.error);
+    } catch (err) { msg = 'Import impossible : ' + err.message; }
+    $('#seed-msg').textContent = msg;
+    e.target.value = '';
+  });
+  $('#exp-json').addEventListener('click', () => saveFile(`hb-power-spy-${stamp()}.json`, exportJson(), 'application/json'));
+  $('#exp-ads').addEventListener('click', () => saveFile(`hb-power-spy-publicites-${stamp()}.csv`, adsCsv(), 'text/csv'));
+  $('#exp-pages').addEventListener('click', () => saveFile(`hb-power-spy-pages-${stamp()}.csv`, pagesCsv(), 'text/csv'));
+  $('#imp-file').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      const r = await importJson(await f.text());
+      $('#imp-msg').textContent = `Importé : ${r.ads} publicité(s), ${r.pages} page(s), ${r.presets} filtre(s) ajoutés.`;
+    } catch (err) {
+      $('#imp-msg').textContent = 'Import impossible : ' + err.message;
+    }
+    e.target.value = '';
+  });
+  $('#wipe').addEventListener('click', async () => {
+    if (!confirm('Effacer toutes les publicités, pages et filtres enregistrés dans ce navigateur ?')) return;
+    const keys = Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith('ad:') || k.startsWith('page:') || k === 'presets');
+    await chrome.storage.local.remove(keys);
+  });
+  $('#set-auto').addEventListener('change', (e) => send({ type: 'setSettings', settings: { autoDownload: e.target.checked } }));
+  $('#set-folder').addEventListener('change', (e) => send({ type: 'setSettings', settings: { folder: e.target.value.trim() || 'HB Power Spy' } }));
+
+  await send({ type: 'ensureSeed' });
+  await load();
+  renderAll();
+  if (!db.updateStatus || Date.now() - db.updateStatus.at > 6 * 3600 * 1000) send({ type: 'checkUpdate' });
+  const first = (location.hash || '').slice(1);
+  show(['ads', 'pages', 'presets', 'data', 'settings'].includes(first) ? first : 'ads');
+  chrome.storage.onChanged.addListener(async (_c, area) => { if (area === 'local') { await load(); renderAll(); } });
+});
+
+// used by the automated test
+window.__shoppspy = { exportJson, adsCsv, pagesCsv, importJson, db, filteredPages };

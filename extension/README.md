@@ -1,0 +1,42 @@
+# HB Power Spy - Ad Library Saver (v0.4.0)
+
+Extension Chrome pour la Bibliothèque publicitaire Meta (facebook.com/ads/library).
+
+## Ce qu'elle fait
+- Une barre au-dessus de chaque publicité : **☆ Enregistrer**, **⬇ Télécharger** (vidéo et images), **👤 Page** (suivre l'annonceur), **🔗** copier le lien.
+- Un panneau « HB Power Spy » en bas à gauche : **enregistrer le filtre en cours** (pays, mot-clé, statut, média, dates) et le rouvrir en un clic.
+- Un **dashboard** (icône de l'extension → « Ouvrir le dashboard ») : publicités enregistrées avec miniature, texte, CTA, domaine, tags et notes ; pages enregistrées ; filtres ; export / import.
+- Les fichiers téléchargés vont dans `Téléchargements/HB_Power_Spy/<Page>_<ID>.mp4`.
+
+## Liste des pages (mise à jour automatique)
+L'onglet **Pages** du dashboard contient les boutiques suivies : Zambie, Zimbabwe, Afrique du Sud, Tanzanie, Kenya, Ouganda.
+- Filtre **pays** : les pages de ce pays, triées par publicités actives.
+- Une page active dans plusieurs pays apparaît dans chacun, avec une pastille par pays : le drapeau et le nombre de
+  publicités actives. Cliquer sur une pastille ouvre ses publicités actives de ce pays dans Meta.
+- Colonne « Paiement à la livraison » : **Oui** (écrit dans la plupart de ses publicités), **En partie** (dans une partie
+  seulement), **À vérifier** (boutique locale, pas écrit dans ses publicités).
+- Bouton « Ouvrir dans Ad Library » : toutes les publicités actives de la page (du pays filtré, ou tous pays).
+- **Mise à jour automatique** : la liste en ligne est relue toutes les 6 heures et à l'ouverture du dashboard.
+  Les nouvelles boutiques portent la pastille « Nouveau », les chiffres sont rafraîchis, vos notes sont gardées.
+  Rien à installer, aucun compte à connecter.
+- Quand une nouvelle version de l'extension existe, un bandeau jaune l'annonce avec le lien de téléchargement.
+- En secours : Paramètres → « Importer une liste à la main ».
+
+## Installation (chaque membre de l'équipe)
+1. Décompresser le fichier zip dans un dossier qui ne bougera plus.
+2. Ouvrir `chrome://extensions`, activer **Mode développeur** (en haut à droite).
+3. Cliquer **Charger l'extension non empaquetée** et choisir le dossier `hb-power-spy`.
+4. Ouvrir la Bibliothèque publicitaire : la barre mauve apparaît au-dessus de chaque publicité.
+
+Fonctionne aussi sur Edge et Brave (même procédure).
+
+## Partager avec l'équipe
+Les données restent dans le navigateur de chacun (rien n'est envoyé sur un serveur).
+Dashboard → **Export / Import** → « Tout (JSON) » : envoyez le fichier à un collègue, qui l'importe. L'import ajoute sans rien écraser.
+
+## À savoir
+- Les liens des vidéos Meta **expirent** au bout de quelques jours : téléchargez la vidéo au moment où vous enregistrez la publicité
+  (ou activez « Télécharger automatiquement » dans Paramètres).
+- Si « Télécharger » ne trouve pas la vidéo, lancez la lecture de la vidéo puis recliquez.
+- L'extension ne fait défiler ni ne collecte rien toute seule : elle n'enregistre que ce sur quoi vous cliquez.
+- Meta change régulièrement la structure de ses pages. Si la barre n'apparaît plus, il faudra mettre à jour `content.js`.

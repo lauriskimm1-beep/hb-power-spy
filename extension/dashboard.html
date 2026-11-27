@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HB Power Spy - Dashboard</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <aside class="side">
+    <div class="logo"><img src="icons/icon48.png" alt="" width="32" height="32"><div><b>HB Power Spy</b><small>Bibliothèque publicitaire</small></div></div>
+    <nav id="nav">
+      <button data-view="ads" class="on">Publicités <span id="n-ads" class="pill">0</span></button>
+      <button data-view="pages">Pages <span id="n-pages" class="pill">0</span></button>
+      <button data-view="presets">Filtres <span id="n-presets" class="pill">0</span></button>
+      <button data-view="data">Export / Import</button>
+      <button data-view="settings">Paramètres</button>
+    </nav>
+    <a class="open-lib" href="https://www.facebook.com/ads/library/" target="_blank" rel="noopener">Ouvrir la Bibliothèque publicitaire</a>
+    <p class="ver" id="ver"></p>
+  </aside>
+
+  <main>
+    <div id="new-version" class="banner" hidden></div>
+    <section id="view-ads" class="view">
+      <header><h1>Publicités enregistrées</h1><p id="ads-sub"></p></header>
+      <div class="toolbar">
+        <input id="ads-q" type="search" placeholder="Rechercher texte, page, domaine, tag, note...">
+        <select id="ads-country"><option value="">Tous les pays</option></select>
+        <select id="ads-media">
+          <option value="">Tous les médias</option><option value="video">Vidéo</option><option value="image">Image</option><option value="carousel">Carrousel</option>
+        </select>
+        <select id="ads-tag"><option value="">Tous les tags</option></select>
+        <select id="ads-sort">
+          <option value="saved">Dernières enregistrées</option><option value="page">Page (A-Z)</option><option value="started">Début de diffusion</option>
+        </select>
+      </div>
+      <div id="ads-grid" class="grid"></div>
+      <div id="ads-empty" class="empty" hidden>
+        <b>Aucune publicité enregistrée</b>
+        <p>Dans la Bibliothèque publicitaire Meta, cliquez sur « ☆ Enregistrer » au-dessus d'une publicité.</p>
+      </div>
+    </section>
+
+    <section id="view-pages" class="view" hidden>
+      <header><h1>Pages</h1><p id="pages-sub"></p></header>
+      <div class="toolbar">
+        <input id="pages-q" type="search" placeholder="Rechercher une page, un produit, un ID...">
+        <select id="pages-country"><option value="">Tous les pays</option></select>
+        <select id="pages-src">
+          <option value="">Toutes les pages</option><option value="new">Nouvelles (dernière mise à jour)</option><option value="cod-list">Liste COD</option><option value="mine">Ajoutées par moi</option><option value="multi">Dans plusieurs pays</option>
+        </select>
+        <button id="pages-update" class="btn primary" title="Cherche la dernière liste en ligne">Vérifier la mise à jour</button>
+      </div>
+      <p id="pages-status" class="status"></p>
+      <div class="table-wrap"><table id="pages-table">
+        <thead><tr><th>Page</th><th>Pays · publicités actives</th><th title="Paiement à la livraison (cash on delivery)">Paiement à la livraison</th><th>Ad Library</th><th>Note</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div id="pages-empty" class="empty" hidden><b>Aucune page</b><p>Cliquez sur « 👤 Page » au-dessus d'une publicité pour suivre son annonceur, ou cliquez « Vérifier la mise à jour ».</p></div>
+    </section>
+
+    <section id="view-presets" class="view" hidden>
+      <header><h1>Filtres enregistrés</h1><p>Chaque filtre garde la recherche complète (pays, mot-clé, statut, média, dates) et la rouvre en un clic.</p></header>
+      <div id="presets-list" class="cards"></div>
+      <div id="presets-empty" class="empty" hidden><b>Aucun filtre enregistré</b><p>Réglez votre recherche dans la Bibliothèque publicitaire puis utilisez « Enregistrer ce filtre » dans le panneau HB Power Spy.</p></div>
+    </section>
+
+    <section id="view-data" class="view" hidden>
+      <header><h1>Export / Import</h1><p>Les données restent dans ce navigateur. Exportez le fichier JSON pour le partager avec l'équipe ; l'import ajoute sans rien écraser.</p></header>
+      <div class="cards">
+        <div class="card"><h3>Exporter</h3>
+          <div class="row"><button id="exp-json" class="btn primary">Tout (JSON)</button><button id="exp-ads" class="btn">Publicités (CSV)</button><button id="exp-pages" class="btn">Pages (CSV)</button></div>
+        </div>
+        <div class="card"><h3>Importer</h3>
+          <p>Fichier JSON exporté depuis HB Power Spy (le vôtre ou celui d'un collègue).</p>
+          <div class="row"><input id="imp-file" type="file" accept="application/json,.json"><span id="imp-msg" class="muted"></span></div>
+        </div>
+        <div class="card danger"><h3>Tout effacer</h3>
+          <p>Supprime publicités, pages et filtres de ce navigateur. Exportez d'abord.</p>
+          <div class="row"><button id="wipe" class="btn">Effacer les données</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-settings" class="view" hidden>
+      <header><h1>Paramètres</h1></header>
+      <div class="cards">
+        <div class="card">
+          <label class="check"><input id="set-auto" type="checkbox"> Télécharger automatiquement la vidéo / les images quand j'enregistre une publicité</label>
+          <label class="field">Dossier dans « Téléchargements »<input id="set-folder" type="text" maxlength="40"></label>
+          <label class="field">Importer une liste à la main (fichier hb-power-spy-pages … .json)<input id="seed-file" type="file" accept="application/json,.json"></label>
+          <p id="seed-msg" class="muted"></p>
+          <p class="muted">Les liens des vidéos Meta expirent au bout de quelques jours : pour garder une vidéo, téléchargez-la au moment où vous l'enregistrez.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <template id="tpl-ad">
+    <article class="ad">
+      <a class="thumb" target="_blank" rel="noopener"><img alt=""><span class="badge"></span></a>
+      <div class="ad-body">
+        <div class="ad-head"><b class="ad-page"></b><span class="ad-meta"></span></div>
+        <p class="ad-text"></p>
+        <p class="ad-link"></p>
+        <input class="ad-tags" type="text" placeholder="Tags (séparés par des virgules)">
+        <textarea class="ad-note" rows="2" placeholder="Note pour l'équipe..."></textarea>
+        <div class="row">
+          <a class="btn primary ad-open" target="_blank" rel="noopener">Voir dans Meta</a>
+          <button class="btn ad-dl">Télécharger</button>
+          <button class="btn ad-del">Supprimer</button>
+        </div>
+      </div>
+    </article>
+  </template>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>

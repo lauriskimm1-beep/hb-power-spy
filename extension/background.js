@@ -1,0 +1,324 @@
+// HB Power Spy - background service worker.
+// Single writer for chrome.storage.local, thumbnail maker and download manager.
+//
+// Storage layout (chrome.storage.local):
+//   "ad:<libraryId>"   -> saved ad
+//   "page:<key>"       -> saved page (advertiser); key = page id when known, else normalised name
+//   "presets"          -> [{id, name, url, facets, createdAt}]
+//   "settings"         -> {autoDownload, folder}
+//   "seedVersion"      -> version of the COD page list currently loaded ("cod-YYYY-MM-DD")
+//   "updateStatus"     -> result of the last automatic update check
+
+const DEFAULT_SETTINGS = { autoDownload: false, folder: 'HB Power Spy' };
+
+const get = (keys) => chrome.storage.local.get(keys);
+const set = (obj) => chrome.storage.local.set(obj);
+
+async function getSettings() {
+  const { settings } = await get('settings');
+  return { ...DEFAULT_SETTINGS, ...(settings || {}) };
+}
+
+function safeName(s, max = 60) {
+  return String(s || '')
+    .normalize('NFKD')
+    .replace(/[^\w\- .]+/g, '')
+    .trim()
+    .replace(/\s+/g, '_')
+    .slice(0, max) || 'ad';
+}
+
+function extOf(url, type) {
+  try {
+    const m = new URL(url).pathname.match(/\.(mp4|mov|webm|jpe?g|png|webp|gif)$/i);
+    if (m) return m[1].toLowerCase().replace('jpeg', 'jpg');
+  } catch (_) { /* ignore */ }
+  return type === 'video' ? 'mp4' : 'jpg';
+}
+
+function pageKey(page) {
+  if (page.pageId) return String(page.pageId);
+  return 'n_' + String(page.pageName || page.pageUrl || '').toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, '_').slice(0, 80);
+}
+
+// Small JPEG thumbnail kept with the ad: Meta's media links expire, the thumbnail does not.
+async function makeThumb(url) {
+  if (!url) return '';
+  try {
+    const res = await fetch(url, { credentials: 'omit' });
+    if (!res.ok) return '';
+    const blob = await res.blob();
+    const bmp = await createImageBitmap(blob);
+    const scale = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = new OffscreenCanvas(w, h);
+    canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    const out = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.72 });
+    const bytes = new Uint8Array(await out.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return 'data:image/jpeg;base64,' + btoa(bin);
+  } catch (e) {
+    return '';
+  }
+}
+
+async function downloadMedia(ad) {
+  const settings = await getSettings();
+  const media = (ad.media || []).filter((m) => m && m.url && /^https:\/\//.test(m.url));
+  const base = `${safeName(settings.folder, 40)}/${safeName(ad.pageName, 40)}_${safeName(ad.id, 24)}`;
+  const started = [];
+  const failed = [];
+  for (let i = 0; i < media.length; i++) {
+    const m = media[i];
+    const filename = `${base}${media.length > 1 ? '_' + (i + 1) : ''}.${extOf(m.url, m.type)}`;
+    try {
+      const id = await chrome.downloads.download({ url: m.url, filename, conflictAction: 'uniquify', saveAs: false });
+      started.push({ id, filename, type: m.type });
+    } catch (e) {
+      failed.push({ url: m.url, error: String(e && e.message || e) });
+    }
+  }
+  return { started, failed, total: media.length };
+}
+
+async function saveAd(ad) {
+  if (!ad || !ad.id) throw new Error('missing ad id');
+  const key = 'ad:' + ad.id;
+  const prev = (await get(key))[key];
+  const now = Date.now();
+  const thumbSrc = (ad.media || []).map((m) => m.poster || (m.type === 'image' ? m.url : '')).find(Boolean) || '';
+  const thumb = (prev && prev.thumb) || (await makeThumb(thumbSrc));
+  const merged = {
+    ...(prev || {}),
+    ...ad,
+    thumb,
+    tags: (prev && prev.tags) || ad.tags || [],
+    note: (prev && prev.note) || ad.note || '',
+    savedAt: (prev && prev.savedAt) || now,
+    updatedAt: now,
+  };
+  await set({ [key]: merged });
+  const settings = await getSettings();
+  let download = null;
+  if (settings.autoDownload && !prev) download = await downloadMedia(merged);
+  return { ad: merged, isNew: !prev, download };
+}
+
+async function savePage(page) {
+  if (!page || !(page.pageName || page.pageId)) throw new Error('missing page');
+  const key = 'page:' + pageKey(page);
+  const prev = (await get(key))[key];
+  const now = Date.now();
+  const merged = {
+    ...(prev || {}),
+    ...page,
+    key: pageKey(page),
+    note: (prev && prev.note) || page.note || '',
+    countries: Array.from(new Set([...(prev && prev.countries || []), ...(page.country ? [page.country] : [])])),
+    savedAt: (prev && prev.savedAt) || now,
+    updatedAt: now,
+  };
+  delete merged.country;
+  await set({ [key]: merged });
+  return { page: merged, isNew: !prev };
+}
+
+function facetsFromUrl(url) {
+  const out = {};
+  try {
+    const p = new URL(url).searchParams;
+    const pick = (k, label) => { const v = p.get(k); if (v && v !== 'all' && v !== 'ALL') out[label] = v; };
+    pick('country', 'Pays');
+    pick('q', 'Mot-clé');
+    pick('active_status', 'Statut');
+    pick('media_type', 'Média');
+    pick('ad_type', 'Type');
+    pick('search_type', 'Recherche');
+    pick('view_all_page_id', 'Page ID');
+    pick('start_date[min]', 'Début min');
+    pick('start_date[max]', 'Début max');
+    if (p.get('country') === 'ALL') out['Pays'] = 'Tous';
+  } catch (_) { /* ignore */ }
+  return out;
+}
+
+async function savePreset({ name, url }) {
+  if (!url || !/^https:\/\/www\.facebook\.com\/ads\/library\//.test(url)) throw new Error('not an Ad Library URL');
+  const { presets = [] } = await get('presets');
+  const preset = {
+    id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    name: String(name || '').trim().slice(0, 80) || 'Filtre sans nom',
+    url,
+    facets: facetsFromUrl(url),
+    createdAt: Date.now(),
+  };
+  presets.unshift(preset);
+  await set({ presets });
+  return { preset, presets };
+}
+
+async function getState() {
+  const all = await get(null);
+  const adIds = [];
+  const pageKeys = [];
+  for (const k of Object.keys(all)) {
+    if (k.startsWith('ad:')) adIds.push(k.slice(3));
+    else if (k.startsWith('page:')) pageKeys.push(k.slice(5));
+  }
+  return { adIds, pageKeys, presets: all.presets || [], settings: { ...DEFAULT_SETTINGS, ...(all.settings || {}) } };
+}
+
+// ---- Page list: bundled copy + automatic updates from the project's GitHub repository ----------
+// The list ships with the extension (seed-pages.json). A newer data/pages.json is published in the
+// repository after every research run; the extension looks there a few times a day and loads it.
+// Notes and pages added by the user are never overwritten.
+
+const REPO = 'lauriskimm1-beep/hb-power-spy';
+const RAW = `https://raw.githubusercontent.com/${REPO}/main`;
+const PAGES_URL = `${RAW}/data/pages.json`;
+const MANIFEST_URL = `${RAW}/extension/manifest.json`;
+const DOWNLOAD_URL = `https://github.com/${REPO}/raw/main/dist/HB-Power-Spy-extension.zip`;
+const VERSION_RE = /^cod-\d{4}-\d{2}-\d{2}$/;
+
+function validSeed(seed) {
+  if (!seed || !VERSION_RE.test(String(seed.version)) || !Array.isArray(seed.pages) || seed.pages.length > 5000) return null;
+  const pages = [];
+  for (const p of seed.pages) {
+    if (!p || !/^\d{5,20}$/.test(String(p.pageId))) continue;
+    const stats = {};
+    for (const [k, v] of Object.entries(p.stats || {})) if (/^[A-Z]{2}$/.test(k) && Number.isFinite(v) && v > 0) stats[k] = Math.round(v);
+    pages.push({
+      pageId: String(p.pageId), pageName: String(p.pageName || '').slice(0, 200),
+      countries: (Array.isArray(p.countries) ? p.countries : []).filter((c) => /^[A-Z]{2}$/.test(c)).slice(0, 30),
+      stats, allAds: Number(p.allAds) || 0, otherAds: Number(p.otherAds) || 0,
+      tier: /^[ABC]$/.test(p.tier) ? p.tier : '',
+      titles: (Array.isArray(p.titles) ? p.titles : []).map((t) => String(t).slice(0, 120)).slice(0, 3),
+    });
+  }
+  return { version: seed.version, checkedAt: String(seed.checkedAt || seed.version.slice(4)).slice(0, 10), pages };
+}
+
+async function applySeed(rawSeed) {
+  const seed = validSeed(rawSeed);
+  if (!seed) throw new Error('fichier de liste invalide');
+  const cur = await get(null);
+  const firstLoad = !cur.seedVersion;
+  const now = Date.now();
+  const put = { seedVersion: seed.version, seedCheckedAt: seed.checkedAt };
+  const ids = new Set();
+  let added = 0;
+  for (const p of seed.pages) {
+    const key = 'page:' + p.pageId;
+    const prev = cur[key];
+    ids.add(key);
+    const isNew = !firstLoad && !prev;
+    if (isNew) added++;
+    const mine = prev && prev.source !== 'cod-list' ? (prev.countries || []) : [];
+    put[key] = {
+      ...(prev || {}),
+      key: p.pageId, pageId: p.pageId,
+      pageName: p.pageName || (prev && prev.pageName) || '',
+      countries: Array.from(new Set([...p.countries, ...mine])),
+      stats: p.stats, allAds: p.allAds, otherAds: p.otherAds, tier: p.tier, titles: p.titles,
+      checkedAt: seed.checkedAt, source: 'cod-list', dropped: '',
+      newIn: isNew ? seed.version : (prev && prev.newIn === seed.version ? prev.newIn : ''),
+      firstSeen: (prev && prev.firstSeen) || seed.checkedAt,
+      note: (prev && prev.note) || '',
+      savedAt: (prev && prev.savedAt) || now, updatedAt: now,
+    };
+  }
+  let dropped = 0;
+  for (const [key, prev] of Object.entries(cur)) {
+    if (!key.startsWith('page:') || ids.has(key) || !prev || prev.source !== 'cod-list' || prev.dropped) continue;
+    put[key] = { ...prev, stats: {}, dropped: seed.checkedAt, newIn: '', updatedAt: now };
+    dropped++;
+  }
+  await set(put);
+  return { seeded: seed.pages.length, added, dropped, version: seed.version, checkedAt: seed.checkedAt };
+}
+
+// Bundled list: used at first install, or when the extension itself ships a newer list.
+async function ensureSeed() {
+  const seed = await (await fetch(chrome.runtime.getURL('seed-pages.json'))).json();
+  const { seedVersion } = await get('seedVersion');
+  if (seedVersion && seedVersion >= seed.version) return { seeded: 0, version: seedVersion };
+  return applySeed(seed);
+}
+
+const newerVersion = (a, b) => {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
+  return false;
+};
+
+async function checkUpdate() {
+  const status = { at: Date.now(), ok: false, message: '', version: '', added: 0, newExtension: '', downloadUrl: DOWNLOAD_URL };
+  try {
+    const res = await fetch(PAGES_URL, { cache: 'no-store', credentials: 'omit' });
+    if (!res.ok) throw new Error(`la liste en ligne ne répond pas (HTTP ${res.status})`);
+    let data;
+    try { data = await res.json(); } catch (_) { throw new Error('la liste en ligne ne peut pas être lue'); }
+    if (!validSeed(data)) throw new Error('la liste en ligne est invalide');
+    const { seedVersion } = await get('seedVersion');
+    if (seedVersion && seedVersion >= data.version) {
+      Object.assign(status, { ok: true, version: seedVersion, message: 'liste à jour' });
+    } else {
+      const r = await applySeed(data);
+      Object.assign(status, { ok: true, version: r.version, added: r.added, message: `mise à jour du ${r.checkedAt} chargée : ${r.added} nouvelle(s) page(s), ${r.seeded} au total` });
+    }
+  } catch (e) {
+    status.message = String(e && e.message || e);
+  }
+  try { // is a newer extension published?
+    const m = await (await fetch(MANIFEST_URL, { cache: 'no-store', credentials: 'omit' })).json();
+    if (m && /^\d+(\.\d+){1,3}$/.test(String(m.version)) && newerVersion(m.version, chrome.runtime.getManifest().version)) status.newExtension = String(m.version);
+  } catch (_) { /* optional */ }
+  await set({ updateStatus: status });
+  return status;
+}
+
+const UPDATE_ALARM = 'hbps-update';
+function scheduleUpdates() { chrome.alarms.create(UPDATE_ALARM, { delayInMinutes: 1, periodInMinutes: 360 }); }
+chrome.runtime.onInstalled.addListener(() => { ensureSeed().catch(() => {}).then(scheduleUpdates); });
+chrome.runtime.onStartup.addListener(scheduleUpdates);
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === UPDATE_ALARM) checkUpdate(); });
+
+const handlers = {
+  getState,
+  ensureSeed: () => ensureSeed(),
+  checkUpdate: () => checkUpdate(),
+  applySeedFile: (m) => applySeed(m.seed),
+  saveAd: (m) => saveAd(m.ad),
+  removeAd: async (m) => { await chrome.storage.local.remove('ad:' + m.id); return { removed: true }; },
+  savePage: (m) => savePage(m.page),
+  removePage: async (m) => { await chrome.storage.local.remove('page:' + m.key); return { removed: true }; },
+  pageKey: async (m) => ({ key: pageKey(m.page) }),
+  savePreset: (m) => savePreset(m),
+  deletePreset: async (m) => {
+    const { presets = [] } = await get('presets');
+    const next = presets.filter((p) => p.id !== m.id);
+    await set({ presets: next });
+    return { presets: next };
+  },
+  renamePreset: async (m) => {
+    const { presets = [] } = await get('presets');
+    const next = presets.map((p) => (p.id === m.id ? { ...p, name: String(m.name || '').trim().slice(0, 80) || p.name } : p));
+    await set({ presets: next });
+    return { presets: next };
+  },
+  download: (m) => downloadMedia(m.ad),
+  setSettings: async (m) => { const s = { ...(await getSettings()), ...(m.settings || {}) }; await set({ settings: s }); return { settings: s }; },
+  openDashboard: async (m) => { await chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html' + (m.hash || '')) }); return {}; },
+};
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  const fn = msg && handlers[msg.type];
+  if (!fn) return false;
+  Promise.resolve()
+    .then(() => fn(msg))
+    .then((data) => sendResponse({ ok: true, ...data }))
+    .catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
+  return true; // async response
+});

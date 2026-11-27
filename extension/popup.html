@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; width: 260px; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1F1633; background: #fff; }
+  .head { background: #6D28D9; color: #fff; padding: 12px 14px; display: flex; gap: 10px; align-items: center; }
+  .head b { color: #fff; font-size: 15px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px 14px 4px; text-align: center; }
+  .stats div { background: #F7F3FE; border-radius: 8px; padding: 8px 4px; }
+  .stats b { display: block; font-size: 18px; }
+  .stats span { font-size: 11px; color: #6B6480; }
+  .actions { display: grid; gap: 8px; padding: 10px 14px 14px; }
+  button { all: unset; cursor: pointer; text-align: center; padding: 9px; border-radius: 8px; font-weight: 600; background: #F1EBFD; color: #6D28D9; }
+  button.primary { background: #6D28D9; color: #fff; }
+  button:focus-visible { outline: 2px solid #6D28D9; outline-offset: 2px; }
+</style>
+</head>
+<body>
+  <div class="head"><img src="icons/icon48.png" width="28" height="28" alt=""><b>HB Power Spy</b></div>
+  <div class="stats">
+    <div><b id="ads">0</b><span>publicités</span></div>
+    <div><b id="pages">0</b><span>pages</span></div>
+    <div><b id="presets">0</b><span>filtres</span></div>
+  </div>
+  <div class="actions">
+    <button class="primary" id="dash">Ouvrir le dashboard</button>
+    <button id="lib">Ouvrir la Bibliothèque publicitaire</button>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
