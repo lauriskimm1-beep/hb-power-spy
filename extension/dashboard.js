@@ -244,6 +244,24 @@ function renderPages() {
     openLib.title = cc ? `Ses publicités actives en ${cname(cc)}` : 'Toutes ses publicités actives (tous pays)';
     if ((p.titles || []).length) a.title = 'Produits : ' + p.titles.join(' · ');
 
+    // Product page: a direct link once the extension has seen where this page's ads lead; before that,
+    // the button opens the page's ads and the Ad Library script jumps to the first product page it finds.
+    const prod = document.createElement('div'); prod.className = 'prod';
+    const openProd = document.createElement('a');
+    openProd.className = 'btn'; openProd.target = '_blank'; openProd.rel = 'noopener';
+    openProd.textContent = 'Ouvrir la page produit';
+    if (p.productUrl) {
+      openProd.href = p.productUrl;
+      openProd.title = p.productUrl;
+      const dom = document.createElement('span'); dom.className = 'pid'; dom.textContent = p.productDomain || '';
+      prod.append(openProd, dom);
+    } else if (p.pageId) {
+      openProd.href = libFor(p, 'ALL');
+      openProd.title = "Ouvre ses publicités puis passe tout seul à la page produit de la première. Le lien est gardé pour la prochaine fois.";
+      openProd.addEventListener('click', () => { chrome.storage.local.set({ pendingProduct: { pageId: String(p.pageId), at: Date.now() } }); });
+      prod.append(openProd);
+    }
+
     const note = document.createElement('input');
     note.type = 'text'; note.value = p.note || ''; note.placeholder = 'Note...'; note.maxLength = 300;
     note.addEventListener('change', async () => { p.note = note.value; await chrome.storage.local.set({ ['page:' + p.key]: p }); });
@@ -251,7 +269,7 @@ function renderPages() {
     del.className = 'btn'; del.textContent = 'Retirer';
     del.addEventListener('click', () => send({ type: 'removePage', key: p.key }));
 
-    tr.append(td(nameBox), td(total), td(chips), td(p.tier || isDrop(p) ? cod : ''), td(openLib), td(note), td(del));
+    tr.append(td(nameBox), td(total), td(chips), td(p.tier || isDrop(p) ? cod : ''), td(openLib), td(prod), td(note), td(del));
     body.appendChild(tr);
   }
 }
@@ -309,9 +327,9 @@ function adsCsv() {
   return toCsv([head, ...db.ads.map((a) => [a.id, a.pageName, a.pageId, a.country, a.status, a.started, a.mediaType, a.cta, a.domain, a.landingUrl, a.linkTitle, a.text, (a.tags || []).join(' | '), a.note, a.adUrl, fmtDate(a.savedAt)])]);
 }
 function pagesCsv() {
-  const head = ['Page', 'Page ID', 'Pays', ...COUNTRY_ORDER.map((c) => 'Pubs actives ' + c), 'Pubs actives tous pays', 'COD', 'Produits', 'Note', 'Source', 'Compté le', 'Lien Ad Library'];
+  const head = ['Page', 'Page ID', 'Pays', ...COUNTRY_ORDER.map((c) => 'Pubs actives ' + c), 'Pubs actives tous pays', 'COD', 'Produits', 'Note', 'Source', 'Compté le', 'Lien Ad Library', 'Page produit'];
   return toCsv([head, ...db.pages.map((p) => [p.pageName, p.pageId, pageCountries(p).join(' | '), ...COUNTRY_ORDER.map((c) => (p.stats || {})[c] || ''), p.allAds || '',
-    isDrop(p) ? 'Carte' : TIER_LABEL[p.tier] || '', (p.titles || []).join(' | '), p.note, p.source === 'cod-list' ? 'Liste COD' : isDrop(p) ? 'Dropshippers' : 'Ajoutée', p.checkedAt || fmtDate(p.savedAt), libFor(p, pageCountries(p)[0])])]);
+    isDrop(p) ? 'Carte' : TIER_LABEL[p.tier] || '', (p.titles || []).join(' | '), p.note, p.source === 'cod-list' ? 'Liste COD' : isDrop(p) ? 'Dropshippers' : 'Ajoutée', p.checkedAt || fmtDate(p.savedAt), libFor(p, pageCountries(p)[0]), p.productUrl || ''])]);
 }
 
 async function importJson(text) {

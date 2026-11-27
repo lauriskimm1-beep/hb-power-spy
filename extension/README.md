@@ -1,4 +1,4 @@
-# HB Power Spy - Ad Library Saver (v0.7.1)
+# HB Power Spy - Ad Library Saver (v0.8.0)
 
 Extension Chrome pour la Bibliothèque publicitaire Meta (facebook.com/ads/library).
 

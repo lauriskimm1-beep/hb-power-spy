@@ -107,7 +107,9 @@ a.chip:hover { background: #E6DBFB; }
 .chip.other, .chip.new, .chip.gone { padding: 3px 9px; }
 #pages-table .btn.primary { white-space: nowrap; }
 #pages-table td:nth-child(3) { min-width: 350px; }
-#pages-table td:nth-child(6) { width: 20%; }
+#pages-table td:nth-child(7) { width: 16%; }
+.prod { display: grid; gap: 3px; justify-items: start; }
+.prod .btn { white-space: nowrap; }
 #pages-table th:nth-child(2), #pages-table td:nth-child(2) { text-align: right; white-space: nowrap; padding-right: 20px; }
 .total { font-size: 16px; font-weight: 800; color: var(--text); text-decoration: none; font-variant-numeric: tabular-nums; }
 a.total:hover { color: var(--mauve); text-decoration: underline; }

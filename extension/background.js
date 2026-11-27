@@ -348,7 +348,32 @@ chrome.alarms.onAlarm.addListener((a) => {
 scheduleUpdates();
 reloadIfFilesChanged();
 
+// Landing link without the tracking parameters added by the ad.
+function cleanLanding(raw) {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
+    if (/(^|\.)(facebook|fb|instagram|whatsapp|messenger)\.com$|(^|\.)(wa|fb)\.me$/i.test(u.hostname)) return '';
+    for (const k of Array.from(u.searchParams.keys())) if (/^(fbclid|utm|campaign_id|adset_id|ad_id|ad_name|placement|site_source)/i.test(k)) u.searchParams.delete(k);
+    u.hash = '';
+    return u.href.slice(0, 600);
+  } catch (_) { return ''; }
+}
+
+// Called by the Ad Library script when it sees where a page's ad leads. Only pages already followed are updated.
+async function learnSite(pageId, rawUrl) {
+  const url = cleanLanding(rawUrl);
+  if (!/^\d{5,20}$/.test(String(pageId || '')) || !url) return { learned: false };
+  const key = 'page:' + pageId;
+  const prev = (await get(key))[key];
+  if (!prev) return { learned: false };
+  if (prev.productUrl === url) return { learned: true, url };
+  await set({ [key]: { ...prev, productUrl: url, productDomain: new URL(url).hostname.replace(/^www\./, ''), productSeenAt: Date.now() } });
+  return { learned: true, url };
+}
+
 const handlers = {
+  learnSite: (m) => learnSite(m.pageId, m.url),
   getState,
   ensureSeed: () => ensureSeed(),
   checkUpdate: () => checkUpdate(),

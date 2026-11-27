@@ -27,6 +27,8 @@
   const SPONSORED_RE = /^(Sponsored|Sponsorisé|Sponsorisée|Publicidad|Gesponsert|ممول|مُموَّل)$/i;
 
   const state = { adIds: new Set(), pageKeys: new Set(), presets: [], settings: {} };
+  // On "all the ads of one page", the address carries that page's id.
+  const VIEW_PAGE_ID = (() => { const v = new URLSearchParams(location.search).get('view_all_page_id') || ''; return /^\d{5,20}$/.test(v) ? v : ''; })();
 
   const send = (msg) => new Promise((resolve) => {
     try {
@@ -133,6 +135,7 @@
       if (m && !ad.pageId) ad.pageId = m[1];
       if (u.searchParams.get('id') && !ad.pageId) ad.pageId = u.searchParams.get('id');
     }
+    if (!ad.pageId && VIEW_PAGE_ID) ad.pageId = VIEW_PAGE_ID;
     if (!ad.pageName) {
       const i = lines.findIndex((l) => SPONSORED_RE.test(l));
       if (i > 0) ad.pageName = lines[i - 1];
@@ -356,7 +359,11 @@
         if (r.ok) { state.pageKeys.delete(key); toast('Page retirée'); }
       } else {
         const r = await send({ type: 'savePage', page: pageOf(ad) });
-        if (r.ok) { state.pageKeys.add(r.page.key); toast('Page enregistrée : ' + (ad.pageName || ad.pageId), 'ok'); }
+        if (r.ok) {
+          state.pageKeys.add(r.page.key);
+          toast('Page enregistrée : ' + (ad.pageName || ad.pageId), 'ok');
+          if (ad.pageId && ad.landingUrl) send({ type: 'learnSite', pageId: ad.pageId, url: ad.landingUrl });
+        }
         else toast('Erreur : ' + r.error, 'err');
       }
       paintAll();
@@ -389,11 +396,45 @@
       saveBtn.setAttribute('aria-label', saveBtn.title);
     }
     root.__ssxPaint = paint;
-    pageKeyOf(pageOf(extract(root, id))).then((k) => { root.__ssxKey = k; });
+    const first = extract(root, id);
+    pageKeyOf(pageOf(first)).then((k) => { root.__ssxKey = k; });
+    noteLanding(first);
 
     bar.append(saveBtn, dlWrap, optWrap);
     root.prepend(bar);
     paint();
+  }
+
+  // ---- product page ------------------------------------------------------
+  // The Ad Library tool does not give the store's link, the ad card does. Remember it for the page
+  // (the dashboard then links straight to it) and, when the dashboard asked for it, go there.
+
+  const told = new Set();
+  let pending = null; // { pageId, at } set by the dashboard's "Ouvrir la page produit"
+  function noteLanding(ad) {
+    if (!ad.pageId || !ad.landingUrl) return;
+    if (!told.has(ad.pageId)) { told.add(ad.pageId); send({ type: 'learnSite', pageId: ad.pageId, url: ad.landingUrl }); }
+    if (pending && pending.pageId === ad.pageId) {
+      const url = ad.landingUrl;
+      pending = null;
+      chrome.storage.local.remove('pendingProduct');
+      toast('Page produit trouvée, ouverture…', 'ok');
+      setTimeout(() => { location.href = url; }, 600);
+    }
+  }
+  async function checkPending() {
+    try {
+      const { pendingProduct: p } = await chrome.storage.local.get('pendingProduct');
+      if (!p || !VIEW_PAGE_ID || p.pageId !== VIEW_PAGE_ID || Date.now() - p.at > 90000) return;
+      pending = p;
+      toast('Recherche de la page produit dans ses publicités…');
+      setTimeout(() => {
+        if (!pending) return;
+        pending = null;
+        chrome.storage.local.remove('pendingProduct');
+        toast('Aucun lien de boutique trouvé dans ces publicités.', 'err');
+      }, 25000);
+    } catch (_) { /* ignore */ }
   }
 
   function paintAll() {
@@ -493,7 +534,11 @@
   let scanTimer = null;
   function scan() {
     scanTimer = null;
-    try { findCards().forEach(decorate); } catch (e) { /* never break the page */ }
+    try {
+      const cards = findCards();
+      cards.forEach(decorate);
+      if (pending) for (const c of cards) { if (!pending) break; noteLanding(extract(c.root, c.id)); }
+    } catch (e) { /* never break the page */ }
   }
   const schedule = () => { if (!scanTimer) scanTimer = setTimeout(scan, 400); };
 
@@ -508,7 +553,7 @@
   }
 
   buildPanel();
-  refreshState().then(scan);
+  checkPending().then(refreshState).then(scan);
   new MutationObserver((muts) => {
     if (muts.every((m) => m.target.closest && m.target.closest('.ssx-bar, .ssx-panel, .ssx-toasts'))) return;
     schedule();
