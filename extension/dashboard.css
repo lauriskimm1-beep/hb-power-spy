@@ -105,7 +105,11 @@ a.chip:hover { background: #E6DBFB; }
 .chip { align-items: center; padding: 3px 9px 3px 5px; gap: 6px; font-size: 13px; }
 .chip.other, .chip.new, .chip.gone { padding: 3px 9px; }
 #pages-table .btn.primary { white-space: nowrap; }
-#pages-table td:nth-child(2) { min-width: 320px; }
-#pages-table td:nth-child(5) { width: 22%; }
+#pages-table td:nth-child(3) { min-width: 300px; }
+#pages-table td:nth-child(6) { width: 20%; }
+#pages-table th:nth-child(2), #pages-table td:nth-child(2) { text-align: right; white-space: nowrap; padding-right: 20px; }
+.total { font-size: 16px; font-weight: 800; color: var(--text); text-decoration: none; font-variant-numeric: tabular-nums; }
+a.total:hover { color: var(--mauve); text-decoration: underline; }
+span.total { color: var(--muted); font-weight: 600; }
 .banner { background: #FFF4D6; color: #5c3d00; border: 1px solid #f0d98a; border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; font-weight: 600; }
 .banner a { color: var(--mauve); }

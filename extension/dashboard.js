@@ -128,6 +128,9 @@ const pageCountries = (p) => {
   return list.sort((a, b) => ((p.stats || {})[b] || 0) - ((p.stats || {})[a] || 0) || a.localeCompare(b));
 };
 const topAds = (p) => Math.max(0, ...Object.values(p.stats || {}));
+// Every active ad of the page in the Ad Library, all countries together. One ad can run in several
+// countries, so this is not the sum of the per-country numbers.
+const totalAds = (p) => (p.dropped ? 0 : Math.max(Number(p.allAds) || 0, topAds(p)));
 
 function filteredPages() {
   const q = $('#pages-q').value.trim().toLowerCase();
@@ -145,7 +148,7 @@ function filteredPages() {
     })
     .sort((a, b) => (cc
       ? ((b.stats || {})[cc] || 0) - ((a.stats || {})[cc] || 0)
-      : topAds(b) - topAds(a)) || (b.savedAt || 0) - (a.savedAt || 0));
+      : totalAds(b) - totalAds(a)) || (b.savedAt || 0) - (a.savedAt || 0));
 }
 
 function renderPages() {
@@ -204,6 +207,15 @@ function renderPages() {
     if (p.dropped) { const g = document.createElement('span'); g.className = 'chip gone'; g.textContent = 'sortie de la liste le ' + p.dropped; chips.appendChild(g); }
     if (p.otherAds > 0 && !p.dropped) { const o = document.createElement('span'); o.className = 'chip other'; o.textContent = `🌍 +${p.otherAds}`; o.title = `${p.otherAds} publicités actives dans d'autres pays que ces 6`; chips.appendChild(o); }
 
+    const tot = totalAds(p);
+    const total = document.createElement(tot ? 'a' : 'span');
+    total.className = 'total';
+    total.textContent = tot ? String(tot) : '–';
+    if (tot) {
+      total.href = libFor(p, 'ALL'); total.target = '_blank'; total.rel = 'noopener';
+      total.title = `${tot} publicités actives en tout dans la Bibliothèque publicitaire le ${p.checkedAt || db.seedCheckedAt || ''} - cliquer pour les voir`;
+    } else total.title = 'Pas encore compté';
+
     const cod = document.createElement('span');
     if (p.tier) { cod.className = 'tag-cod ' + p.tier; cod.textContent = TIER_LABEL[p.tier] || p.tier; cod.title = TIER_TITLE[p.tier] || ''; }
     const openLib = document.createElement('a');
@@ -220,7 +232,7 @@ function renderPages() {
     del.className = 'btn'; del.textContent = 'Retirer';
     del.addEventListener('click', () => send({ type: 'removePage', key: p.key }));
 
-    tr.append(td(nameBox), td(chips), td(p.tier ? cod : ''), td(openLib), td(note), td(del));
+    tr.append(td(nameBox), td(total), td(chips), td(p.tier ? cod : ''), td(openLib), td(note), td(del));
     body.appendChild(tr);
   }
 }
