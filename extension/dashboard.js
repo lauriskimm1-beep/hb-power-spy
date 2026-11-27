@@ -14,6 +14,7 @@ async function load() {
   }
   db.presets = all.presets || [];
   db.seedCheckedAt = all.seedCheckedAt || '';
+  db.dropCheckedAt = all.dropCheckedAt || '';
   db.seedVersion = all.seedVersion || '';
   db.updateStatus = all.updateStatus || null;
   db.settings = { autoDownload: false, folder: 'HB Power Spy', ...(all.settings || {}) };
@@ -103,10 +104,17 @@ function renderAds() {
 
 // ---- pages ----------------------------------------------------------------
 
-const COUNTRY_NAMES = { ZM: 'Zambie', ZW: 'Zimbabwe', ZA: 'Afrique du Sud', TZ: 'Tanzanie', KE: 'Kenya', UG: 'Ouganda', MA: 'Maroc', CI: "Côte d'Ivoire", SN: 'Sénégal', ALL: 'Tous pays' };
+const COUNTRY_NAMES = { US: 'États-Unis', GB: 'Royaume-Uni', CA: 'Canada', AU: 'Australie', ZM: 'Zambie', ZW: 'Zimbabwe', ZA: 'Afrique du Sud', TZ: 'Tanzanie', KE: 'Kenya', UG: 'Ouganda', MA: 'Maroc', CI: "Côte d'Ivoire", SN: 'Sénégal', ALL: 'Tous pays' };
 const COUNTRY_ORDER = ['ZM', 'ZW', 'ZA', 'TZ', 'KE', 'UG'];
+const DROP_ORDER = ['US', 'GB', 'CA', 'AU'];
+// The Pages screen shows one of two lists: the cash-on-delivery stores (with the pages the user
+// added) or the dropshippers, who take card payment.
+let pagesMode = 'cod';
+const isDrop = (p) => p.source === 'drop-list';
+const modePages = () => db.pages.filter((p) => isDrop(p) === (pagesMode === 'drop'));
+const CARD_TITLE = "Carte : dropshipper. Ses publicités ne parlent pas de paiement à la livraison et tournent surtout dans des pays où l'on paie en ligne. La page produit n'a pas été ouverte pour le confirmer.";
 const TIER_LABEL = { A: 'Oui', B: 'En partie', C: 'À vérifier' };
-const FLAGS = new Set('dz ao bj bw bf bi cv cm cf td km cd cg ci dj eg gq er sz et ga gm gh gn gw ke ls lr ly mg mw ml mr mu ma mz na ne ng rw st sn sc sl so za ss sd tz tg tn ug zm zw fr us gb de es it ae sa qa kw tr ca be ch pt nl in pk bd'.split(' '));
+const FLAGS = new Set('dz ao bj bw bf bi cv cm cf td km cd cg ci dj eg gq er sz et ga gm gh gn gw ke ls lr ly mg mw ml mr mu ma mz na ne ng rw st sn sc sl so za ss sd tz tg tn ug zm zw fr us gb de es it ae sa qa kw tr ca au be ch pt nl in pk bd'.split(' '));
 function flagEl(cc) {
   const code = String(cc || '').toLowerCase();
   if (!FLAGS.has(code)) { const s = document.createElement('span'); s.className = 'flag-txt'; s.textContent = cc; return s; }
@@ -136,7 +144,7 @@ function filteredPages() {
   const q = $('#pages-q').value.trim().toLowerCase();
   const cc = $('#pages-country').value;
   const src = $('#pages-src').value;
-  return db.pages
+  return modePages()
     .filter((p) => {
       if (cc && !pageCountries(p).includes(cc)) return false;
       if (src === 'new' && !(p.newIn && p.newIn === db.seedVersion)) return false;
@@ -152,23 +160,33 @@ function filteredPages() {
 }
 
 function renderPages() {
-  $('#n-pages').textContent = db.pages.length;
-  const present = new Set(db.pages.flatMap(pageCountries));
-  const codes = [...COUNTRY_ORDER.filter((c) => present.has(c)), ...Array.from(present).filter((c) => !COUNTRY_ORDER.includes(c)).sort()];
+  const drop = pagesMode === 'drop';
+  const all = modePages();
+  $('#n-pages').textContent = db.pages.filter((p) => !isDrop(p)).length;
+  $('#n-drop').textContent = db.pages.filter(isDrop).length;
+  $('#pages-title').textContent = drop ? 'Dropshippers' : 'Pages Afrique';
+  $('#pages-pay-head').textContent = drop ? 'Paiement' : 'Paiement à la livraison';
+  $('#pages-pay-head').title = drop ? CARD_TITLE : 'Paiement à la livraison (cash on delivery)';
+  $$('#pages-src option[data-cod]').forEach((o) => { o.hidden = drop; o.disabled = drop; });
+  if (drop && ['cod-list', 'mine'].includes($('#pages-src').value)) $('#pages-src').value = '';
+  const order = drop ? DROP_ORDER : COUNTRY_ORDER;
+  const present = new Set(all.flatMap(pageCountries));
+  const codes = [...order.filter((c) => present.has(c)), ...Array.from(present).filter((c) => !order.includes(c)).sort()];
   const sel = $('#pages-country');
   const cur = sel.value;
   sel.textContent = '';
   sel.append(new Option('Tous les pays', ''));
-  codes.forEach((c) => sel.append(new Option(`${cname(c)} (${db.pages.filter((p) => pageCountries(p).includes(c)).length})`, c)));
+  codes.forEach((c) => sel.append(new Option(`${cname(c)} (${all.filter((p) => pageCountries(p).includes(c)).length})`, c)));
   if (codes.includes(cur)) sel.value = cur;
 
   const cc = sel.value;
   const list = filteredPages();
-  const seedDate = db.seedCheckedAt ? ` · liste COD comptée le ${db.seedCheckedAt}` : '';
-  $('#pages-sub').textContent = `${list.length} sur ${db.pages.length} page(s)${cc ? ' · ' + cname(cc) + ', triées par publicités actives' : ''}${seedDate}. Cliquez sur un pays pour ouvrir ses publicités actives dans Meta.`;
+  const counted = drop ? db.dropCheckedAt : db.seedCheckedAt;
+  const seedDate = counted ? ` · ${drop ? 'dropshippers (paiement par carte) comptés' : 'liste COD comptée'} le ${counted}` : '';
+  $('#pages-sub').textContent = `${list.length} sur ${all.length} page(s)${cc ? ' · ' + cname(cc) + ', triées par publicités actives' : ''}${seedDate}. Cliquez sur un pays pour ouvrir ses publicités actives dans Meta.`;
   const st = db.updateStatus;
   const stEl = $('#pages-status');
-  const newCount = db.pages.filter((p) => p.newIn && p.newIn === db.seedVersion).length;
+  const newCount = all.filter((p) => p.newIn && p.newIn === db.seedVersion).length;
   // Quiet status line: never an alarming message. A failed online check only says the list could not be refreshed yet.
   stEl.className = 'status';
   const when = st ? new Date(st.at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
@@ -177,8 +195,8 @@ function renderPages() {
   stEl.title = st && !st.ok ? st.message : '';
   const body = $('#pages-table tbody');
   body.textContent = '';
-  $('#pages-empty').hidden = db.pages.length > 0;
-  $('#view-pages .table-wrap').hidden = db.pages.length === 0;
+  $('#pages-empty').hidden = all.length > 0;
+  $('#view-pages .table-wrap').hidden = all.length === 0;
   const td = (child) => { const t = document.createElement('td'); if (typeof child === 'string') t.textContent = child; else if (child) t.appendChild(child); return t; };
 
   for (const p of list) {
@@ -217,7 +235,8 @@ function renderPages() {
     } else total.title = 'Pas encore compté';
 
     const cod = document.createElement('span');
-    if (p.tier) { cod.className = 'tag-cod ' + p.tier; cod.textContent = TIER_LABEL[p.tier] || p.tier; cod.title = TIER_TITLE[p.tier] || ''; }
+    if (isDrop(p)) { cod.className = 'tag-cod D'; cod.textContent = 'Carte'; cod.title = CARD_TITLE; }
+    else if (p.tier) { cod.className = 'tag-cod ' + p.tier; cod.textContent = TIER_LABEL[p.tier] || p.tier; cod.title = TIER_TITLE[p.tier] || ''; }
     const openLib = document.createElement('a');
     openLib.className = 'btn primary'; openLib.target = '_blank'; openLib.rel = 'noopener';
     openLib.href = libFor(p, cc || 'ALL');
@@ -232,7 +251,7 @@ function renderPages() {
     del.className = 'btn'; del.textContent = 'Retirer';
     del.addEventListener('click', () => send({ type: 'removePage', key: p.key }));
 
-    tr.append(td(nameBox), td(total), td(chips), td(p.tier ? cod : ''), td(openLib), td(note), td(del));
+    tr.append(td(nameBox), td(total), td(chips), td(p.tier || isDrop(p) ? cod : ''), td(openLib), td(note), td(del));
     body.appendChild(tr);
   }
 }
@@ -292,7 +311,7 @@ function adsCsv() {
 function pagesCsv() {
   const head = ['Page', 'Page ID', 'Pays', ...COUNTRY_ORDER.map((c) => 'Pubs actives ' + c), 'Pubs actives tous pays', 'COD', 'Produits', 'Note', 'Source', 'Compté le', 'Lien Ad Library'];
   return toCsv([head, ...db.pages.map((p) => [p.pageName, p.pageId, pageCountries(p).join(' | '), ...COUNTRY_ORDER.map((c) => (p.stats || {})[c] || ''), p.allAds || '',
-    TIER_LABEL[p.tier] || '', (p.titles || []).join(' | '), p.note, p.source === 'cod-list' ? 'Liste COD' : 'Ajoutée', p.checkedAt || fmtDate(p.savedAt), libFor(p, pageCountries(p)[0])])]);
+    isDrop(p) ? 'Carte' : TIER_LABEL[p.tier] || '', (p.titles || []).join(' | '), p.note, p.source === 'cod-list' ? 'Liste COD' : isDrop(p) ? 'Dropshippers' : 'Ajoutée', p.checkedAt || fmtDate(p.savedAt), libFor(p, pageCountries(p)[0])])]);
 }
 
 async function importJson(text) {
@@ -340,7 +359,13 @@ function renderBanner() {
 function renderAll() { renderAds(); renderPages(); renderPresets(); renderSettings(); renderBanner(); }
 
 function show(view) {
-  $$('.view').forEach((v) => { v.hidden = v.id !== 'view-' + view; });
+  const section = view === 'drop' ? 'pages' : view;
+  if (section === 'pages') {
+    const mode = view === 'drop' ? 'drop' : 'cod';
+    if (mode !== pagesMode) { pagesMode = mode; $('#pages-q').value = ''; $('#pages-country').value = ''; $('#pages-src').value = ''; }
+    renderPages();
+  }
+  $$('.view').forEach((v) => { v.hidden = v.id !== 'view-' + section; });
   $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
 }
@@ -393,7 +418,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderAll();
   if (!db.updateStatus || Date.now() - db.updateStatus.at > 6 * 3600 * 1000) send({ type: 'checkUpdate' });
   const first = (location.hash || '').slice(1);
-  show(['ads', 'pages', 'presets', 'data', 'settings'].includes(first) ? first : 'ads');
+  show(['ads', 'pages', 'drop', 'presets', 'data', 'settings'].includes(first) ? first : 'ads');
   chrome.storage.onChanged.addListener(async (_c, area) => { if (area === 'local') { await load(); renderAll(); } });
 });
 

@@ -11,7 +11,8 @@
     <div class="logo"><img src="icons/icon48.png" alt="" width="32" height="32"><div><b>HB Power Spy</b><small>Bibliothèque publicitaire</small></div></div>
     <nav id="nav">
       <button data-view="ads" class="on">Publicités <span id="n-ads" class="pill">0</span></button>
-      <button data-view="pages">Pages <span id="n-pages" class="pill">0</span></button>
+      <button data-view="pages">Pages Afrique <span id="n-pages" class="pill">0</span></button>
+      <button data-view="drop">Dropshippers <span id="n-drop" class="pill">0</span></button>
       <button data-view="presets">Filtres <span id="n-presets" class="pill">0</span></button>
       <button data-view="data">Export / Import</button>
       <button data-view="settings">Paramètres</button>
@@ -38,26 +39,26 @@
       <div id="ads-grid" class="grid"></div>
       <div id="ads-empty" class="empty" hidden>
         <b>Aucune publicité enregistrée</b>
-        <p>Dans la Bibliothèque publicitaire Meta, cliquez sur « ☆ Enregistrer » au-dessus d'une publicité.</p>
+        <p>Dans la Bibliothèque publicitaire Meta, cliquez sur l'icône Enregistrer au-dessus d'une publicité.</p>
       </div>
     </section>
 
     <section id="view-pages" class="view" hidden>
-      <header><h1>Pages</h1><p id="pages-sub"></p></header>
+      <header><h1 id="pages-title">Pages</h1><p id="pages-sub"></p></header>
       <div class="toolbar">
         <input id="pages-q" type="search" placeholder="Rechercher une page, un produit, un ID...">
         <select id="pages-country"><option value="">Tous les pays</option></select>
         <select id="pages-src">
-          <option value="">Toutes les pages</option><option value="new">Nouvelles (dernière mise à jour)</option><option value="cod-list">Liste COD</option><option value="mine">Ajoutées par moi</option><option value="multi">Dans plusieurs pays</option>
+          <option value="">Toutes les pages</option><option value="new">Nouvelles (dernière mise à jour)</option><option value="cod-list" data-cod>Liste COD</option><option value="mine" data-cod>Ajoutées par moi</option><option value="multi">Dans plusieurs pays</option>
         </select>
         <button id="pages-update" class="btn primary" title="Cherche la dernière liste en ligne">Vérifier la mise à jour</button>
       </div>
       <p id="pages-status" class="status"></p>
       <div class="table-wrap"><table id="pages-table">
-        <thead><tr><th>Page</th><th title="Toutes les publicités actives de la page dans la Bibliothèque publicitaire, tous pays confondus">Total pubs actives</th><th title="Publicités actives dans chaque pays suivi">Par pays</th><th title="Paiement à la livraison (cash on delivery)">Paiement à la livraison</th><th>Ad Library</th><th>Note</th><th></th></tr></thead>
+        <thead><tr><th>Page</th><th title="Toutes les publicités actives de la page dans la Bibliothèque publicitaire, tous pays confondus">Total pubs actives</th><th title="Publicités actives dans chaque pays suivi">Par pays</th><th id="pages-pay-head" title="Paiement à la livraison (cash on delivery)">Paiement à la livraison</th><th>Ad Library</th><th>Note</th><th></th></tr></thead>
         <tbody></tbody>
       </table></div>
-      <div id="pages-empty" class="empty" hidden><b>Aucune page</b><p>Cliquez sur « 👤 Page » au-dessus d'une publicité pour suivre son annonceur, ou cliquez « Vérifier la mise à jour ».</p></div>
+      <div id="pages-empty" class="empty" hidden><b>Aucune page</b><p>Dans la Bibliothèque publicitaire, ouvrez « Options » au-dessus d'une publicité puis « Enregistrer la page », ou cliquez « Vérifier la mise à jour ».</p></div>
     </section>
 
     <section id="view-presets" class="view" hidden>

@@ -52,7 +52,7 @@ les deux minutes. Les données enregistrées sont gardées.
 | Dossier | Contenu |
 |---|---|
 | `extension/` | Le code de l'extension (Manifest V3, sans dépendance) |
-| `data/pages.json` | La liste des pages suivies, par pays, avec le nombre de publicités actives au dernier comptage |
+| `data/pages.json` | Les pages suivies avec leur nombre de publicités actives au dernier comptage : boutiques à paiement à la livraison par pays (`pages`) et gros dropshippers à paiement par carte (`dropshippers`) |
 | `dist/` | Le zip prêt à installer |
 | `install-mac.sh` | L'installation avec mise à jour automatique pour Mac |
 

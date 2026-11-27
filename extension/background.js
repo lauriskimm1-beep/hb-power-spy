@@ -182,11 +182,17 @@ const MANIFEST_URL = `${RAW}/extension/manifest.json`;
 const DOWNLOAD_URL = `https://github.com/${REPO}/raw/main/dist/HB-Power-Spy-extension.zip`;
 const VERSION_RE = /^cod-\d{4}-\d{2}-\d{2}$/;
 
+// The file holds two lists: `pages` (cash-on-delivery stores) and, optionally, `dropshippers`
+// (card-payment stores). Both end up as page records; `list` says which one a page belongs to.
+const LIST_SOURCE = { cod: 'cod-list', drop: 'drop-list' };
 function validSeed(seed) {
   if (!seed || !VERSION_RE.test(String(seed.version)) || !Array.isArray(seed.pages) || seed.pages.length > 5000) return null;
+  const hasDrop = Array.isArray(seed.dropshippers) && seed.dropshippers.length <= 5000;
   const pages = [];
-  for (const p of seed.pages) {
-    if (!p || !/^\d{5,20}$/.test(String(p.pageId))) continue;
+  const seen = new Set();
+  for (const [list, src] of [['cod', seed.pages], ['drop', hasDrop ? seed.dropshippers : []]]) for (const p of src) {
+    if (!p || !/^\d{5,20}$/.test(String(p.pageId)) || seen.has(String(p.pageId))) continue;
+    seen.add(String(p.pageId));
     const stats = {};
     for (const [k, v] of Object.entries(p.stats || {})) if (/^[A-Z]{2}$/.test(k) && Number.isFinite(v) && v > 0) stats[k] = Math.round(v);
     pages.push({
@@ -195,9 +201,11 @@ function validSeed(seed) {
       stats, allAds: Number(p.allAds) || 0, otherAds: Number(p.otherAds) || 0,
       tier: /^[ABC]$/.test(p.tier) ? p.tier : '',
       titles: (Array.isArray(p.titles) ? p.titles : []).map((t) => String(t).slice(0, 120)).slice(0, 3),
+      list,
     });
   }
-  return { version: seed.version, checkedAt: String(seed.checkedAt || seed.version.slice(4)).slice(0, 10), pages };
+  const checkedAt = String(seed.checkedAt || seed.version.slice(4)).slice(0, 10);
+  return { version: seed.version, checkedAt, pages, hasDrop, dropCheckedAt: hasDrop ? String(seed.dropCheckedAt || checkedAt).slice(0, 10) : '' };
 }
 
 async function applySeed(rawSeed) {
@@ -207,6 +215,8 @@ async function applySeed(rawSeed) {
   const firstLoad = !cur.seedVersion;
   const now = Date.now();
   const put = { seedVersion: seed.version, seedCheckedAt: seed.checkedAt };
+  if (seed.hasDrop) put.dropCheckedAt = seed.dropCheckedAt;
+  const fromList = (p) => !!p && (p.source === 'cod-list' || p.source === 'drop-list');
   const ids = new Set();
   let added = 0;
   for (const p of seed.pages) {
@@ -215,14 +225,14 @@ async function applySeed(rawSeed) {
     ids.add(key);
     const isNew = !firstLoad && !prev;
     if (isNew) added++;
-    const mine = prev && prev.source !== 'cod-list' ? (prev.countries || []) : [];
+    const mine = prev && !fromList(prev) ? (prev.countries || []) : [];
     put[key] = {
       ...(prev || {}),
       key: p.pageId, pageId: p.pageId,
       pageName: p.pageName || (prev && prev.pageName) || '',
       countries: Array.from(new Set([...p.countries, ...mine])),
       stats: p.stats, allAds: p.allAds, otherAds: p.otherAds, tier: p.tier, titles: p.titles,
-      checkedAt: seed.checkedAt, source: 'cod-list', dropped: '',
+      checkedAt: p.list === 'drop' ? seed.dropCheckedAt : seed.checkedAt, source: LIST_SOURCE[p.list], dropped: '',
       newIn: isNew ? seed.version : (prev && prev.newIn === seed.version ? prev.newIn : ''),
       firstSeen: (prev && prev.firstSeen) || seed.checkedAt,
       note: (prev && prev.note) || '',
@@ -231,7 +241,9 @@ async function applySeed(rawSeed) {
   }
   let dropped = 0;
   for (const [key, prev] of Object.entries(cur)) {
-    if (!key.startsWith('page:') || ids.has(key) || !prev || prev.source !== 'cod-list' || prev.dropped) continue;
+    if (!key.startsWith('page:') || ids.has(key) || !fromList(prev) || prev.dropped) continue;
+    // A file without a dropshippers list says nothing about them: leave those pages as they are.
+    if (prev.source === 'drop-list' && !seed.hasDrop) continue;
     put[key] = { ...prev, stats: {}, dropped: seed.checkedAt, newIn: '', updatedAt: now };
     dropped++;
   }
@@ -239,11 +251,19 @@ async function applySeed(rawSeed) {
   return { seeded: seed.pages.length, added, dropped, version: seed.version, checkedAt: seed.checkedAt };
 }
 
+// Is this file worth loading? Yes when it is newer, and also when it carries a dropshippers list this
+// browser does not have yet: an older copy of the extension may have loaded the same file without it.
+function seedIsNews(cur, seed) {
+  if (!cur.seedVersion || cur.seedVersion < seed.version) return true;
+  const drop = Array.isArray(seed.dropshippers) && seed.dropshippers.length ? String(seed.dropCheckedAt || seed.checkedAt || '') : '';
+  return cur.seedVersion === seed.version && !!drop && (cur.dropCheckedAt || '') < drop;
+}
+
 // Bundled list: used at first install, or when the extension itself ships a newer list.
 async function ensureSeed() {
   const seed = await (await fetch(chrome.runtime.getURL('seed-pages.json'))).json();
-  const { seedVersion } = await get('seedVersion');
-  if (seedVersion && seedVersion >= seed.version) return { seeded: 0, version: seedVersion };
+  const cur = await get(['seedVersion', 'dropCheckedAt']);
+  if (!seedIsNews(cur, seed)) return { seeded: 0, version: cur.seedVersion };
   return applySeed(seed);
 }
 
@@ -261,9 +281,9 @@ async function checkUpdate() {
     let data;
     try { data = await res.json(); } catch (_) { throw new Error('la liste en ligne ne peut pas être lue'); }
     if (!validSeed(data)) throw new Error('la liste en ligne est invalide');
-    const { seedVersion } = await get('seedVersion');
-    if (seedVersion && seedVersion >= data.version) {
-      Object.assign(status, { ok: true, version: seedVersion, message: 'liste à jour' });
+    const cur = await get(['seedVersion', 'dropCheckedAt']);
+    if (!seedIsNews(cur, data)) {
+      Object.assign(status, { ok: true, version: cur.seedVersion, message: 'liste à jour' });
     } else {
       const r = await applySeed(data);
       Object.assign(status, { ok: true, version: r.version, added: r.added, message: `mise à jour du ${r.checkedAt} chargée : ${r.added} nouvelle(s) page(s), ${r.seeded} au total` });
