@@ -9,6 +9,10 @@
   if (window.__shoppspyLoaded) return;
   window.__shoppspyLoaded = true;
 
+  // Left over from a previous copy of this script (the extension was reloaded while the page was open).
+  document.querySelectorAll('.ssx-bar, .ssx-panel, .ssx-toasts').forEach((n) => n.remove());
+  document.querySelectorAll('[data-ssx-id]').forEach((n) => n.removeAttribute('data-ssx-id'));
+
   const ID_LABELS = [
     'Library ID', 'ID dans la bibliothèque', 'Identifiant dans la bibliothèque', 'ID de la biblioteca',
     'Identificador de la biblioteca', 'Bibliotheks-ID', 'ID libreria', 'ID da biblioteca',

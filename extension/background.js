@@ -280,10 +280,53 @@ async function checkUpdate() {
 }
 
 const UPDATE_ALARM = 'hbps-update';
-function scheduleUpdates() { chrome.alarms.create(UPDATE_ALARM, { delayInMinutes: 1, periodInMinutes: 360 }); }
-chrome.runtime.onInstalled.addListener(() => { ensureSeed().catch(() => {}).then(scheduleUpdates); });
+// ---- self-reload ------------------------------------------------------------
+// When the extension is loaded from a folder ("unpacked"), a small updater on the computer can
+// replace the files in that folder. The browser keeps running the old copy until the extension
+// is reloaded, so we compare the version on disk with the running one and reload ourselves.
+const RELOAD_ALARM = 'selfReload';
+async function reloadIfFilesChanged() {
+  try {
+    const r = await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' });
+    const disk = await r.json();
+    const running = chrome.runtime.getManifest().version;
+    if (disk && /^\d+(\.\d+){1,3}$/.test(String(disk.version)) && disk.version !== running) {
+      chrome.runtime.reload();
+      return true;
+    }
+  } catch (_) { /* folder being rewritten: try again at the next alarm */ }
+  return false;
+}
+
+// After a reload the Ad Library tabs that are already open still hold the old, dead script.
+// Put the new one in so the buttons keep working without refreshing the page.
+async function reinject() {
+  try {
+    const m = chrome.runtime.getManifest();
+    const cs = (m.content_scripts || [])[0];
+    if (!cs || !chrome.scripting) return;
+    const tabs = await chrome.tabs.query({ url: cs.matches });
+    for (const t of tabs) {
+      try {
+        if (cs.css && cs.css.length) await chrome.scripting.insertCSS({ target: { tabId: t.id }, files: cs.css });
+        await chrome.scripting.executeScript({ target: { tabId: t.id }, files: cs.js });
+      } catch (_) { /* tab not ready or closed */ }
+    }
+  } catch (_) { /* ignore */ }
+}
+
+function scheduleUpdates() {
+  chrome.alarms.get(UPDATE_ALARM, (a) => { if (!a) chrome.alarms.create(UPDATE_ALARM, { delayInMinutes: 1, periodInMinutes: 360 }); });
+  chrome.alarms.get(RELOAD_ALARM, (a) => { if (!a) chrome.alarms.create(RELOAD_ALARM, { delayInMinutes: 1, periodInMinutes: 2 }); });
+}
+chrome.runtime.onInstalled.addListener(() => { reinject(); ensureSeed().catch(() => {}).then(scheduleUpdates); });
 chrome.runtime.onStartup.addListener(scheduleUpdates);
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === UPDATE_ALARM) checkUpdate(); });
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === UPDATE_ALARM) checkUpdate();
+  if (a.name === RELOAD_ALARM) reloadIfFilesChanged();
+});
+scheduleUpdates();
+reloadIfFilesChanged();
 
 const handlers = {
   getState,
