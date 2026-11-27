@@ -269,7 +269,7 @@ function renderPages() {
     del.className = 'btn'; del.textContent = 'Retirer';
     del.addEventListener('click', () => send({ type: 'removePage', key: p.key }));
 
-    tr.append(td(nameBox), td(total), td(chips), td(p.tier || isDrop(p) ? cod : ''), td(openLib), td(prod), td(note), td(del));
+    tr.append(td(nameBox), td(total), td(chips), td(p.tier || isDrop(p) ? cod : ''), td(prod), td(openLib), td(note), td(del));
     body.appendChild(tr);
   }
 }

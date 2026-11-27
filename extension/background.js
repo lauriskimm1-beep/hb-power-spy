@@ -180,7 +180,9 @@ const RAW = `https://raw.githubusercontent.com/${REPO}/main`;
 const PAGES_URL = `${RAW}/data/pages.json`;
 const MANIFEST_URL = `${RAW}/extension/manifest.json`;
 const DOWNLOAD_URL = `https://github.com/${REPO}/raw/main/dist/HB-Power-Spy-extension.zip`;
-const VERSION_RE = /^cod-\d{4}-\d{2}-\d{2}$/;
+// A list published a second time on the same day carries a suffix (cod-2026-11-27.2); plain text
+// comparison keeps the order: .2 is after the bare date and before the next day.
+const VERSION_RE = /^cod-\d{4}-\d{2}-\d{2}(\.[1-9])?$/;
 
 // The file holds two lists: `pages` (cash-on-delivery stores) and, optionally, `dropshippers`
 // (card-payment stores). Both end up as page records; `list` says which one a page belongs to.
