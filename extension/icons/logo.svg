@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#6D28D9"/>
+  <g fill="#fff">
+    <!-- hat: crown with a dent, then the brim -->
+    <path d="M43 20 L57 26 L71 19 L86 23 L94 50 L34 50 Z"/>
+    <path d="M12 59 C38 47 90 47 116 59 C90 65 38 65 12 59 Z"/>
+    <!-- mask -->
+    <path d="M32 70 L96 70 L91 87 L37 87 Z"/>
+    <!-- coat with a raised collar -->
+    <path d="M18 114 L31 92 L51 97 L64 110 L77 97 L97 92 L110 114 Z"/>
+  </g>
+  <!-- eyes -->
+  <g fill="#6D28D9">
+    <path d="M40 76 Q52 70 61 81 Q49 86 40 76 Z"/>
+    <path d="M88 76 Q76 70 67 81 Q79 86 88 76 Z"/>
+  </g>
+</svg>
