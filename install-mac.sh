@@ -24,14 +24,24 @@ cat > "$DIR/update.sh" <<'UPDATE'
 set -u
 DIR="${HBSPY_DIR:-$HOME/HB-Power-Spy}"
 EXT="$DIR/hb-power-spy"
-URL="${HBSPY_URL:-https://github.com/lauriskimm1-beep/hb-power-spy/raw/main/dist/HB-Power-Spy-extension.zip}"
+# Two addresses for the same file: if one does not answer, the other is tried.
+URLS="${HBSPY_URL:-https://raw.githubusercontent.com/lauriskimm1-beep/hb-power-spy/main/dist/HB-Power-Spy-extension.zip https://github.com/lauriskimm1-beep/hb-power-spy/raw/main/dist/HB-Power-Spy-extension.zip}"
 LOG="$DIR/update.log"
 say() { echo "$(date '+%Y-%m-%d %H:%M') $*" >> "$LOG"; }
 
 TMP="$(mktemp -d)" || exit 0
 trap 'rm -rf "$TMP"' EXIT
 
-curl -fsSL --max-time 180 -o "$TMP/ext.zip" "$URL" || { say "pas de connexion, on réessaiera"; exit 0; }
+GOT=""
+for U in $URLS; do
+  if curl -fsSL --retry 2 --retry-delay 3 --max-time 180 -o "$TMP/ext.zip" "$U" 2> /dev/null; then GOT=1; break; fi
+done
+if [ -z "$GOT" ]; then
+  say "pas de connexion, on réessaiera"
+  # Typed by hand in a terminal: say it plainly instead of a curl error.
+  [ -t 1 ] && echo "GitHub ne répond pas pour le moment (connexion, VPN ou proxy). Rien n'a changé ; réessayez dans quelques minutes."
+  exit 0
+fi
 SUM="$(shasum -a 256 "$TMP/ext.zip" | cut -d' ' -f1)"
 if [ -f "$DIR/.last" ] && [ "$(cat "$DIR/.last")" = "$SUM" ] && [ -f "$EXT/manifest.json" ]; then exit 0; fi
 
