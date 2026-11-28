@@ -159,11 +159,12 @@ async function savePreset({ name, url }) {
   return { preset, presets };
 }
 
-// ---- access codes ----------------------------------------------------------
+// ---- personal logins ---------------------------------------------------------
 // role "admin": everything. role "team": look and research only (no change to the lists, the data or the settings).
 const ACCESS_PATH = 'data/access.json';
-const hashCode = async (code) => {
-  const text = 'hbps:' + String(code || '').trim().toUpperCase().replace(/\s+/g, '');
+const normUser = (u) => String(u || '').trim().toLowerCase();
+const hashLogin = async (user, password) => {
+  const text = 'hbps:' + normUser(user) + ':' + String(password || '');
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
 };
@@ -183,12 +184,13 @@ async function accessList() {
     catch (_e) { return { list: [], online: false }; }
   }
 }
-async function enterCode(code) {
-  const hash = await hashCode(code);
+async function login(user, password) {
+  if (!normUser(user) || !password) return { granted: false };
+  const hash = await hashLogin(user, password);
   const { list } = await accessList();
   const hit = list.find((c) => c.hash === hash);
   if (!hit) return { granted: false };
-  await set({ access: { hash, role: hit.role, at: Date.now() } });
+  await set({ access: { hash, role: hit.role, user: normUser(user).slice(0, 60), at: Date.now() } });
   return { granted: true, role: hit.role };
 }
 // A code that was withdrawn online stops working at the next check. No answer from the network changes nothing.
@@ -212,7 +214,7 @@ async function getState() {
     if (k.startsWith('ad:')) adIds.push(k.slice(3));
     else if (k.startsWith('page:')) pageKeys.push(k.slice(5));
   }
-  return { adIds, pageKeys, presets: all.presets || [], settings: { ...DEFAULT_SETTINGS, ...(all.settings || {}) }, role: (all.access && all.access.role) || '' };
+  return { adIds, pageKeys, presets: all.presets || [], settings: { ...DEFAULT_SETTINGS, ...(all.settings || {}) }, role: (all.access && all.access.role) || '', user: (all.access && all.access.user) || '' };
 }
 
 // ---- Page list: bundled copy + automatic updates from the project's GitHub repository ----------
@@ -421,7 +423,7 @@ async function learnSite(pageId, rawUrl) {
 }
 
 // What each role may ask for. Without a code: only what is needed to enter one.
-const OPEN_TO_ALL = new Set(['getState', 'enterCode', 'leaveAccess', 'openDashboard']);
+const OPEN_TO_ALL = new Set(['getState', 'login', 'leaveAccess', 'openDashboard']);
 const ADMIN_ONLY = new Set(['setSettings', 'applySeedFile']);
 async function allowed(msg) {
   if (OPEN_TO_ALL.has(msg.type)) return true;
@@ -437,7 +439,7 @@ async function allowed(msg) {
 }
 
 const handlers = {
-  enterCode: (m) => enterCode(m.code),
+  login: (m) => login(m.user, m.password),
   leaveAccess: async () => { await chrome.storage.local.remove('access'); return {}; },
   learnSite: (m) => learnSite(m.pageId, m.url),
   getState,
@@ -472,7 +474,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!fn) return false;
   Promise.resolve()
     .then(() => allowed(msg))
-    .then((yes) => { if (!yes) throw new Error("accès refusé : entrez votre code dans le tableau de bord"); return fn(msg); })
+    .then((yes) => { if (!yes) throw new Error('accès refusé : connectez-vous dans le tableau de bord'); return fn(msg); })
     .then((data) => sendResponse({ ok: true, ...data }))
     .catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
   return true; // async response

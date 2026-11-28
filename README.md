@@ -9,15 +9,16 @@ enregistrer des publicités, des pages et des filtres, télécharger les vidéos
 
 ## Accès
 
-L'extension s'ouvre avec un code d'accès, donné par l'administrateur.
+L'extension s'ouvre avec un nom d'utilisateur et un mot de passe personnels, donnés par l'administrateur.
 
-- **Code équipe** : consulter les listes de boutiques, ouvrir leurs publicités et leur page produit, enregistrer et
-  télécharger des publicités, enregistrer des filtres. Rien d'autre : les listes, les données et les réglages ne
-  peuvent pas être modifiés.
-- **Code administrateur** : tout.
+- **Équipe** : consulter les listes de boutiques, ouvrir leurs publicités et leur page produit, enregistrer et
+  télécharger des publicités, enregistrer des filtres. Les listes, les données et les réglages ne peuvent pas être
+  modifiés.
+- **Administrateur** : tout.
 
-Un code peut être ajouté ou retiré sans rien réinstaller (`data/access.json`, qui ne contient que des empreintes des
-codes). Un code retiré cesse de fonctionner dans les heures qui suivent.
+Chaque personne a son propre accès, qui peut être retiré sans toucher aux autres ni rien réinstaller
+(`data/access.json` ne contient que des empreintes, ni les noms ni les mots de passe). Un accès retiré cesse de
+fonctionner dans les heures qui suivent.
 
 ## Installer sur Mac, avec mise à jour automatique (recommandé)
 
@@ -65,7 +66,7 @@ les deux minutes. Les données enregistrées sont gardées.
 |---|---|
 | `extension/` | Le code de l'extension (Manifest V3, sans dépendance) |
 | `data/pages.json` | Les pages suivies avec leur nombre de publicités actives au dernier comptage : boutiques à paiement à la livraison par pays (`pages`) et gros dropshippers à paiement par carte (`dropshippers`) |
-| `data/access.json` | Les empreintes des codes d'accès valides (jamais les codes eux-mêmes) |
+| `data/access.json` | Les empreintes des accès valides (jamais les noms ni les mots de passe) |
 | `dist/` | Le zip prêt à installer |
 | `install-mac.sh` | L'installation avec mise à jour automatique pour Mac |
 

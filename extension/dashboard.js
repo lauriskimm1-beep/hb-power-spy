@@ -19,6 +19,7 @@ async function load() {
   db.updateStatus = all.updateStatus || null;
   db.settings = { autoDownload: false, folder: 'HB Power Spy', ...(all.settings || {}) };
   db.role = (all.access && all.access.role) || '';
+  db.user = (all.access && all.access.user) || '';
 }
 
 // ---- access ---------------------------------------------------------------
@@ -32,9 +33,9 @@ function renderAccess() {
   const who = $('#who');
   who.textContent = '';
   if (db.role) {
-    who.append(db.role === 'admin' ? 'Accès : administrateur · ' : 'Accès : équipe (lecture seule) · ');
+    who.append(`${db.user || 'connecté'} · ${db.role === 'admin' ? 'administrateur' : 'équipe'} · `);
     const out = document.createElement('button');
-    out.type = 'button'; out.className = 'linkish'; out.textContent = 'changer de code';
+    out.type = 'button'; out.className = 'linkish'; out.textContent = 'se déconnecter';
     out.addEventListener('click', () => send({ type: 'leaveAccess' }));
     who.append(out);
   }
@@ -461,9 +462,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     e.preventDefault();
     const msg = $('#gate-msg');
     msg.textContent = 'Vérification…';
-    const r = await send({ type: 'enterCode', code: $('#gate-code').value });
-    if (r.ok && r.granted) { $('#gate-code').value = ''; msg.textContent = ''; }
-    else msg.textContent = r.ok ? "Ce code n'est pas reconnu. Vérifiez-le ou demandez-en un à l'administrateur." : 'Vérification impossible : ' + r.error;
+    const r = await send({ type: 'login', user: $('#gate-user').value, password: $('#gate-pass').value });
+    if (r.ok && r.granted) { $('#gate-user').value = ''; $('#gate-pass').value = ''; msg.textContent = ''; }
+    else msg.textContent = r.ok ? "Nom d'utilisateur ou mot de passe incorrect." : 'Vérification impossible : ' + r.error;
   });
   await load();
   renderAll();

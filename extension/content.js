@@ -504,11 +504,11 @@
 
   function paintPanel() {
     if (!panel) return;
-    panel.__counts.textContent = state.role ? `${state.adIds.size} pubs · ${state.pageKeys.size} pages · ${state.presets.length} filtres` : "code d'accès requis";
+    panel.__counts.textContent = state.role ? `${state.adIds.size} pubs · ${state.pageKeys.size} pages · ${state.presets.length} filtres` : 'connexion requise';
     const list = panel.__list;
     list.textContent = '';
     if (!state.role) {
-      list.appendChild(el('div', 'ssx-empty', "Ouvrez le dashboard et entrez votre code d'accès pour utiliser HB Power Spy."));
+      list.appendChild(el('div', 'ssx-empty', 'Ouvrez le dashboard et connectez-vous (nom d\'utilisateur et mot de passe) pour utiliser HB Power Spy.'));
       return;
     }
     if (!state.presets.length) {

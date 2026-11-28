@@ -3,7 +3,7 @@ chrome.runtime.sendMessage({ type: 'getState' }, (r) => {
   if (!r.role) { // no access code yet: the only useful thing is to open the dashboard and enter it
     document.querySelector('.stats').hidden = true;
     document.getElementById('lib').hidden = true;
-    document.getElementById('dash').textContent = "Entrer mon code d'accès";
+    document.getElementById('dash').textContent = 'Se connecter';
     return;
   }
   document.getElementById('ads').textContent = r.adIds.length;
