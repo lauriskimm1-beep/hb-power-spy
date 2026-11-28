@@ -394,9 +394,9 @@ function renderBanner() {
   el.hidden = !(st && st.newExtension);
   if (el.hidden) return;
   const a = document.createElement('a');
-  a.href = st.downloadUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Télécharger la version ' + st.newExtension;
+  a.href = st.downloadUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Ouvrir le dossier de téléchargement (version ' + st.newExtension + ')';
   el.append(document.createTextNode(`Une nouvelle version de l'extension est disponible (vous avez la ${chrome.runtime.getManifest().version}). `), a,
-    document.createTextNode(' - décompressez-la par-dessus le dossier actuel puis rechargez l\'extension.'));
+    document.createTextNode(' - remplacez le dossier de l\'extension par le nouveau, puis rechargez-la dans la page des extensions.'));
 }
 function renderAll() { renderAccess(); renderAds(); renderPages(); renderPresets(); renderSettings(); renderBanner(); }
 

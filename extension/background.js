@@ -224,7 +224,8 @@ const REPO = 'lauriskimm1-beep/hb-power-spy';
 const RAW = `https://raw.githubusercontent.com/${REPO}/main`;
 const PAGES_URL = `${RAW}/data/pages.json`;
 const MANIFEST_URL = `${RAW}/extension/manifest.json`;
-const DOWNLOAD_URL = `https://github.com/${REPO}/raw/main/dist/HB-Power-Spy-extension.zip`;
+// Where the team gets a new version: the shared Drive folder (only the invited Google accounts can open it).
+const DOWNLOAD_URL = 'https://drive.google.com/drive/folders/1d910qWLzW8i1fM2rRI3mge5CqDOLvpXd';
 // A list published a second time on the same day carries a suffix (cod-2026-11-27.2); plain text
 // comparison keeps the order: .2 is after the bare date and before the next day.
 const VERSION_RE = /^cod-\d{4}-\d{2}-\d{2}(\.[1-9])?$/;
