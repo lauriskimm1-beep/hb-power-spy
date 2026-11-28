@@ -26,7 +26,7 @@
   const STATUS_RE = /^(Active|Actif|Activo|Aktiv|نشط|Inactive|Inactif|Inactivo|غير نشط)$/i;
   const SPONSORED_RE = /^(Sponsored|Sponsorisé|Sponsorisée|Publicidad|Gesponsert|ممول|مُموَّل)$/i;
 
-  const state = { adIds: new Set(), pageKeys: new Set(), presets: [], settings: {} };
+  const state = { adIds: new Set(), pageKeys: new Set(), presets: [], settings: {}, role: '' };
   // On "all the ads of one page", the address carries that page's id.
   const VIEW_PAGE_ID = (() => { const v = new URLSearchParams(location.search).get('view_all_page_id') || ''; return /^\d{5,20}$/.test(v) ? v : ''; })();
 
@@ -504,9 +504,13 @@
 
   function paintPanel() {
     if (!panel) return;
-    panel.__counts.textContent = `${state.adIds.size} pubs · ${state.pageKeys.size} pages · ${state.presets.length} filtres`;
+    panel.__counts.textContent = state.role ? `${state.adIds.size} pubs · ${state.pageKeys.size} pages · ${state.presets.length} filtres` : "code d'accès requis";
     const list = panel.__list;
     list.textContent = '';
+    if (!state.role) {
+      list.appendChild(el('div', 'ssx-empty', "Ouvrez le dashboard et entrez votre code d'accès pour utiliser HB Power Spy."));
+      return;
+    }
     if (!state.presets.length) {
       list.appendChild(el('div', 'ssx-empty', 'Aucun filtre enregistré. Réglez pays, mot-clé et filtres Meta, puis enregistrez.'));
       return;
@@ -534,6 +538,7 @@
   let scanTimer = null;
   function scan() {
     scanTimer = null;
+    if (!state.role) return;
     try {
       const cards = findCards();
       cards.forEach(decorate);
@@ -549,6 +554,12 @@
     state.pageKeys = new Set(r.pageKeys);
     state.presets = r.presets || [];
     state.settings = r.settings || {};
+    const had = state.role;
+    state.role = r.role || '';
+    if (!state.role) { // no access code: nothing is added to the page
+      document.querySelectorAll('.ssx-bar').forEach((n) => n.remove());
+      document.querySelectorAll('[data-ssx-id]').forEach((n) => n.removeAttribute('data-ssx-id'));
+    } else if (!had) schedule();
     paintAll();
   }
 

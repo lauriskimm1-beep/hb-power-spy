@@ -7,6 +7,17 @@
   <link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
+  <div id="gate" class="gate" hidden>
+    <form id="gate-form" class="gate-card">
+      <img src="icons/icon128.png" alt="" width="64" height="64">
+      <h1>HB Power Spy</h1>
+      <p>Entrez votre code d'accès pour ouvrir l'extension.</p>
+      <label class="field" for="gate-code">Code d'accès</label>
+      <input id="gate-code" type="password" autocomplete="off" spellcheck="false" placeholder="HB-…">
+      <button class="btn primary" type="submit">Entrer</button>
+      <p id="gate-msg" class="status" role="alert"></p>
+    </form>
+  </div>
   <aside class="side">
     <div class="logo"><img src="icons/icon128.png" alt="" width="42" height="42"><div><b>HB Power Spy</b><small>Bibliothèque publicitaire</small></div></div>
     <nav id="nav">
@@ -14,10 +25,11 @@
       <button data-view="pages">Pages Afrique <span id="n-pages" class="pill">0</span></button>
       <button data-view="drop">Dropshippers <span id="n-drop" class="pill">0</span></button>
       <button data-view="presets">Filtres <span id="n-presets" class="pill">0</span></button>
-      <button data-view="data">Export / Import</button>
-      <button data-view="settings">Paramètres</button>
+      <button data-view="data" class="admin-only">Export / Import</button>
+      <button data-view="settings" class="admin-only">Paramètres</button>
     </nav>
     <a class="open-lib" href="https://www.facebook.com/ads/library/" target="_blank" rel="noopener">Ouvrir la Bibliothèque publicitaire</a>
+    <p class="ver" id="who"></p>
     <p class="ver" id="ver"></p>
   </aside>
 
@@ -55,7 +67,7 @@
       </div>
       <p id="pages-status" class="status"></p>
       <div class="table-wrap"><table id="pages-table">
-        <thead><tr><th>Page</th><th title="Toutes les publicités actives de la page dans la Bibliothèque publicitaire, tous pays confondus">Total pubs actives</th><th title="Publicités actives dans chaque pays suivi">Par pays</th><th id="pages-pay-head" title="Paiement à la livraison (cash on delivery)">Paiement à la livraison</th><th title="La page produit de la boutique, lue dans ses publicités">Page produit</th><th>Ad Library</th><th>Note</th><th></th></tr></thead>
+        <thead><tr><th>Page</th><th title="Toutes les publicités actives de la page dans la Bibliothèque publicitaire, tous pays confondus">Total pubs actives</th><th title="Publicités actives dans chaque pays suivi">Par pays</th><th id="pages-pay-head" title="Paiement à la livraison (cash on delivery)">Paiement à la livraison</th><th title="La page produit de la boutique, lue dans ses publicités">Page produit</th><th>Ad Library</th><th class="admin-only">Note</th><th></th></tr></thead>
         <tbody></tbody>
       </table></div>
       <div id="pages-empty" class="empty" hidden><b>Aucune page</b><p>Dans la Bibliothèque publicitaire, ouvrez « Options » au-dessus d'une publicité puis « Enregistrer la page », ou cliquez « Vérifier la mise à jour ».</p></div>

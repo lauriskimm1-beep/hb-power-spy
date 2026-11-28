@@ -159,6 +159,51 @@ async function savePreset({ name, url }) {
   return { preset, presets };
 }
 
+// ---- access codes ----------------------------------------------------------
+// role "admin": everything. role "team": look and research only (no change to the lists, the data or the settings).
+const ACCESS_PATH = 'data/access.json';
+const hashCode = async (code) => {
+  const text = 'hbps:' + String(code || '').trim().toUpperCase().replace(/\s+/g, '');
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+};
+const validAccess = (d) => (Array.isArray(d && d.codes) ? d.codes : [])
+  .filter((c) => c && /^[0-9a-f]{64}$/.test(String(c.hash)) && (c.role === 'admin' || c.role === 'team'))
+  .map((c) => ({ hash: c.hash, role: c.role }));
+// The online list decides; the copy shipped with the extension is only used when the network does not answer.
+async function accessList() {
+  try {
+    const res = await fetch(`https://raw.githubusercontent.com/lauriskimm1-beep/hb-power-spy/main/${ACCESS_PATH}`, { cache: 'no-store', credentials: 'omit' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const list = validAccess(await res.json());
+    if (!list.length) throw new Error('empty list');
+    return { list, online: true };
+  } catch (_) {
+    try { return { list: validAccess(await (await fetch(chrome.runtime.getURL('access.json'))).json()), online: false }; }
+    catch (_e) { return { list: [], online: false }; }
+  }
+}
+async function enterCode(code) {
+  const hash = await hashCode(code);
+  const { list } = await accessList();
+  const hit = list.find((c) => c.hash === hash);
+  if (!hit) return { granted: false };
+  await set({ access: { hash, role: hit.role, at: Date.now() } });
+  return { granted: true, role: hit.role };
+}
+// A code that was withdrawn online stops working at the next check. No answer from the network changes nothing.
+async function recheckAccess() {
+  const { access } = await get('access');
+  if (!access) return { role: '' };
+  const { list, online } = await accessList();
+  if (!online) return { role: access.role };
+  const hit = list.find((c) => c.hash === access.hash);
+  if (!hit) { await chrome.storage.local.remove('access'); return { role: '' }; }
+  if (hit.role !== access.role) await set({ access: { ...access, role: hit.role } });
+  return { role: hit.role };
+}
+const currentRole = async () => { const { access } = await get('access'); return access && access.role ? access.role : ''; };
+
 async function getState() {
   const all = await get(null);
   const adIds = [];
@@ -167,7 +212,7 @@ async function getState() {
     if (k.startsWith('ad:')) adIds.push(k.slice(3));
     else if (k.startsWith('page:')) pageKeys.push(k.slice(5));
   }
-  return { adIds, pageKeys, presets: all.presets || [], settings: { ...DEFAULT_SETTINGS, ...(all.settings || {}) } };
+  return { adIds, pageKeys, presets: all.presets || [], settings: { ...DEFAULT_SETTINGS, ...(all.settings || {}) }, role: (all.access && all.access.role) || '' };
 }
 
 // ---- Page list: bundled copy + automatic updates from the project's GitHub repository ----------
@@ -344,7 +389,7 @@ function scheduleUpdates() {
 chrome.runtime.onInstalled.addListener(() => { reinject(); ensureSeed().catch(() => {}).then(scheduleUpdates); });
 chrome.runtime.onStartup.addListener(scheduleUpdates);
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === UPDATE_ALARM) checkUpdate();
+  if (a.name === UPDATE_ALARM) { checkUpdate(); recheckAccess(); }
   if (a.name === RELOAD_ALARM) reloadIfFilesChanged();
 });
 scheduleUpdates();
@@ -374,7 +419,25 @@ async function learnSite(pageId, rawUrl) {
   return { learned: true, url };
 }
 
+// What each role may ask for. Without a code: only what is needed to enter one.
+const OPEN_TO_ALL = new Set(['getState', 'enterCode', 'leaveAccess', 'openDashboard']);
+const ADMIN_ONLY = new Set(['setSettings', 'applySeedFile']);
+async function allowed(msg) {
+  if (OPEN_TO_ALL.has(msg.type)) return true;
+  const role = await currentRole();
+  if (!role) return false;
+  if (role === 'admin') return true;
+  if (ADMIN_ONLY.has(msg.type)) return false;
+  if (msg.type === 'removePage') { // the team keeps the lists as they are; only a page they added themselves can go
+    const p = (await get('page:' + msg.key))['page:' + msg.key];
+    return !p || (p.source !== 'cod-list' && p.source !== 'drop-list');
+  }
+  return true;
+}
+
 const handlers = {
+  enterCode: (m) => enterCode(m.code),
+  leaveAccess: async () => { await chrome.storage.local.remove('access'); return {}; },
   learnSite: (m) => learnSite(m.pageId, m.url),
   getState,
   ensureSeed: () => ensureSeed(),
@@ -407,7 +470,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   const fn = msg && handlers[msg.type];
   if (!fn) return false;
   Promise.resolve()
-    .then(() => fn(msg))
+    .then(() => allowed(msg))
+    .then((yes) => { if (!yes) throw new Error("accès refusé : entrez votre code dans le tableau de bord"); return fn(msg); })
     .then((data) => sendResponse({ ok: true, ...data }))
     .catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
   return true; // async response

@@ -18,6 +18,26 @@ async function load() {
   db.seedVersion = all.seedVersion || '';
   db.updateStatus = all.updateStatus || null;
   db.settings = { autoDownload: false, folder: 'HB Power Spy', ...(all.settings || {}) };
+  db.role = (all.access && all.access.role) || '';
+}
+
+// ---- access ---------------------------------------------------------------
+// Without a code the dashboard only shows the entry form. A "team" code is read-only: the admin-only
+// parts are hidden here and refused again by the background script.
+const isAdmin = () => db.role === 'admin';
+function renderAccess() {
+  document.body.classList.toggle('locked', !db.role);
+  document.body.classList.toggle('role-team', db.role === 'team');
+  $('#gate').hidden = !!db.role;
+  const who = $('#who');
+  who.textContent = '';
+  if (db.role) {
+    who.append(db.role === 'admin' ? 'Accès : administrateur · ' : 'Accès : équipe (lecture seule) · ');
+    const out = document.createElement('button');
+    out.type = 'button'; out.className = 'linkish'; out.textContent = 'changer de code';
+    out.addEventListener('click', () => send({ type: 'leaveAccess' }));
+    who.append(out);
+  }
 }
 
 const fmtDate = (ts) => (ts ? new Date(ts).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
@@ -265,11 +285,15 @@ function renderPages() {
     const note = document.createElement('input');
     note.type = 'text'; note.value = p.note || ''; note.placeholder = 'Note...'; note.maxLength = 300;
     note.addEventListener('change', async () => { p.note = note.value; await chrome.storage.local.set({ ['page:' + p.key]: p }); });
-    const del = document.createElement('button');
-    del.className = 'btn'; del.textContent = 'Retirer';
-    del.addEventListener('click', () => send({ type: 'removePage', key: p.key }));
+    // The team does not change the lists: it can only take back a page it added itself.
+    const ownPage = p.source !== 'cod-list' && !isDrop(p);
+    const del = isAdmin() || ownPage ? document.createElement('button') : null;
+    if (del) {
+      del.className = 'btn'; del.textContent = 'Retirer';
+      del.addEventListener('click', () => send({ type: 'removePage', key: p.key }));
+    }
 
-    tr.append(td(nameBox), td(total), td(chips), td(p.tier || isDrop(p) ? cod : ''), td(prod), td(openLib), td(note), td(del));
+    tr.append(td(nameBox), td(total), td(chips), td(p.tier || isDrop(p) ? cod : ''), td(prod), td(openLib), ...(isAdmin() ? [td(note)] : []), td(del));
     body.appendChild(tr);
   }
 }
@@ -374,9 +398,10 @@ function renderBanner() {
   el.append(document.createTextNode(`Une nouvelle version de l'extension est disponible (vous avez la ${chrome.runtime.getManifest().version}). `), a,
     document.createTextNode(' - décompressez-la par-dessus le dossier actuel puis rechargez l\'extension.'));
 }
-function renderAll() { renderAds(); renderPages(); renderPresets(); renderSettings(); renderBanner(); }
+function renderAll() { renderAccess(); renderAds(); renderPages(); renderPresets(); renderSettings(); renderBanner(); }
 
 function show(view) {
+  if (!isAdmin() && (view === 'data' || view === 'settings')) view = 'pages';
   const section = view === 'drop' ? 'pages' : view;
   if (section === 'pages') {
     const mode = view === 'drop' ? 'drop' : 'cod';
@@ -432,12 +457,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('#set-folder').addEventListener('change', (e) => send({ type: 'setSettings', settings: { folder: e.target.value.trim() || 'HB Power Spy' } }));
 
   await send({ type: 'ensureSeed' });
+  $('#gate-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('#gate-msg');
+    msg.textContent = 'Vérification…';
+    const r = await send({ type: 'enterCode', code: $('#gate-code').value });
+    if (r.ok && r.granted) { $('#gate-code').value = ''; msg.textContent = ''; }
+    else msg.textContent = r.ok ? "Ce code n'est pas reconnu. Vérifiez-le ou demandez-en un à l'administrateur." : 'Vérification impossible : ' + r.error;
+  });
   await load();
   renderAll();
   if (!db.updateStatus || Date.now() - db.updateStatus.at > 6 * 3600 * 1000) send({ type: 'checkUpdate' });
   const first = (location.hash || '').slice(1);
-  show(['ads', 'pages', 'drop', 'presets', 'data', 'settings'].includes(first) ? first : 'ads');
-  chrome.storage.onChanged.addListener(async (_c, area) => { if (area === 'local') { await load(); renderAll(); } });
+  show(['ads', 'pages', 'drop', 'presets', 'data', 'settings'].includes(first) ? first : (db.role === 'team' ? 'pages' : 'ads'));
+  chrome.storage.onChanged.addListener(async (_c, area) => {
+    if (area !== 'local') return;
+    const before = db.role;
+    await load();
+    renderAll();
+    if (db.role !== before) show(db.role === 'team' ? 'pages' : (location.hash || '#ads').slice(1));
+  });
 });
 
 // used by the automated test

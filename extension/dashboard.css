@@ -95,6 +95,24 @@ a.chip:hover { background: #E6DBFB; }
 .tag-cod.B { background: #FFF4D6; color: #7A5200; }
 .tag-cod.C { background: #f1f1f4; color: #55506A; }
 .tag-cod.D { background: #E8EEFF; color: #1E3A8A; }
+
+/* access */
+body.locked .side, body.locked main { display: none; }
+body.locked { display: block; }
+.gate { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg); }
+.gate[hidden] { display: none; }
+.gate-card { width: min(380px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; display: grid; gap: 12px; justify-items: stretch; text-align: center; box-shadow: 0 10px 30px rgba(76, 29, 149, .12); }
+.gate-card img { justify-self: center; border-radius: 14px; }
+.gate-card h1 { margin: 0; font-size: 20px; }
+.gate-card p { margin: 0; color: var(--muted); }
+.gate-card .field { max-width: none; text-align: left; }
+.gate-card input { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; letter-spacing: .5px; }
+.gate-card input:focus { outline: 2px solid var(--ring); border-color: var(--mauve); }
+.gate-card .btn { padding: 10px; }
+.gate-card .status { min-height: 18px; color: var(--danger); font-size: 13px; }
+body.role-team .admin-only { display: none !important; }
+.linkish { all: unset; cursor: pointer; text-decoration: underline; }
+.linkish:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .prod { max-width: 280px; font-size: 12px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #pages-table td { vertical-align: top; }
 .status { margin: -6px 0 14px; font-size: 12px; color: var(--muted); }

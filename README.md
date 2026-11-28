@@ -7,6 +7,18 @@ enregistrer des publicités, des pages et des filtres, télécharger les vidéos
 
 **[HB-Power-Spy-extension.zip](https://github.com/lauriskimm1-beep/hb-power-spy/raw/main/dist/HB-Power-Spy-extension.zip)** (dernière version)
 
+## Accès
+
+L'extension s'ouvre avec un code d'accès, donné par l'administrateur.
+
+- **Code équipe** : consulter les listes de boutiques, ouvrir leurs publicités et leur page produit, enregistrer et
+  télécharger des publicités, enregistrer des filtres. Rien d'autre : les listes, les données et les réglages ne
+  peuvent pas être modifiés.
+- **Code administrateur** : tout.
+
+Un code peut être ajouté ou retiré sans rien réinstaller (`data/access.json`, qui ne contient que des empreintes des
+codes). Un code retiré cesse de fonctionner dans les heures qui suivent.
+
 ## Installer sur Mac, avec mise à jour automatique (recommandé)
 
 1. Ouvrir l'application **Terminal**, coller cette ligne et appuyer sur Entrée :
@@ -53,6 +65,7 @@ les deux minutes. Les données enregistrées sont gardées.
 |---|---|
 | `extension/` | Le code de l'extension (Manifest V3, sans dépendance) |
 | `data/pages.json` | Les pages suivies avec leur nombre de publicités actives au dernier comptage : boutiques à paiement à la livraison par pays (`pages`) et gros dropshippers à paiement par carte (`dropshippers`) |
+| `data/access.json` | Les empreintes des codes d'accès valides (jamais les codes eux-mêmes) |
 | `dist/` | Le zip prêt à installer |
 | `install-mac.sh` | L'installation avec mise à jour automatique pour Mac |
 
