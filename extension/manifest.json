@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "HB Power Spy - Ad Library Saver",
   "short_name": "HB Power Spy",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Enregistrez les publicités, les pages et les filtres de la Bibliothèque publicitaire Meta, et téléchargez les vidéos et images des annonces.",
   "permissions": ["storage", "unlimitedStorage", "downloads", "alarms", "scripting"],
   "host_permissions": ["https://www.facebook.com/ads/library/*", "https://*.fbcdn.net/*", "https://raw.githubusercontent.com/*"],

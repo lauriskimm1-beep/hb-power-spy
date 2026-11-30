@@ -438,7 +438,44 @@ async function allowed(msg) {
   return true;
 }
 
+// ---- product page finder ------------------------------------------------------
+// The store link is only visible on the ad cards. To open a product page that is not known yet, the page's ads
+// are opened in a background tab; the Ad Library script finds the store link there and that tab becomes the
+// product page. The user only sees the product page open.
+const FINDERS = 'finders';
+const finderList = async () => ((await chrome.storage.session.get(FINDERS))[FINDERS] || {});
+const saveFinders = (f) => chrome.storage.session.set({ [FINDERS]: f });
+async function findProduct(pageId, sender) {
+  if (!/^\d{5,20}$/.test(String(pageId || ''))) throw new Error('page inconnue');
+  const url = `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&is_targeted_country=false&media_type=all&search_type=page&view_all_page_id=${pageId}`;
+  const from = sender && sender.tab;
+  const tab = await chrome.tabs.create({ url, active: false, ...(from ? { index: from.index + 1, windowId: from.windowId } : {}) });
+  const f = await finderList();
+  f[tab.id] = { pageId: String(pageId), at: Date.now() };
+  await saveFinders(f);
+  return { tabId: tab.id };
+}
+async function finderDone(sender, url) {
+  const tabId = sender && sender.tab && sender.tab.id;
+  const f = await finderList();
+  const job = f[tabId];
+  if (!job) return { done: false };
+  delete f[tabId];
+  await saveFinders(f);
+  if (url) {
+    await learnSite(job.pageId, url);
+    await chrome.tabs.update(tabId, { url: cleanLanding(url) || url, active: true });
+  } else {
+    await chrome.tabs.update(tabId, { active: true }); // nothing found: show the ads instead
+  }
+  return { done: true };
+}
+
 const handlers = {
+  findProduct: (m, sender) => findProduct(m.pageId, sender),
+  finderCheck: async (m, sender) => { const f = await finderList(); const job = sender && sender.tab && f[sender.tab.id]; return { pageId: job ? job.pageId : '' }; },
+  productFound: (m, sender) => finderDone(sender, m.url),
+  productNotFound: (m, sender) => finderDone(sender, ''),
   login: (m) => login(m.user, m.password),
   leaveAccess: async () => { await chrome.storage.local.remove('access'); return {}; },
   learnSite: (m) => learnSite(m.pageId, m.url),
@@ -474,7 +511,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!fn) return false;
   Promise.resolve()
     .then(() => allowed(msg))
-    .then((yes) => { if (!yes) throw new Error('accès refusé : connectez-vous dans le tableau de bord'); return fn(msg); })
+    .then((yes) => { if (!yes) throw new Error('accès refusé : connectez-vous dans le tableau de bord'); return fn(msg, _sender); })
     .then((data) => sendResponse({ ok: true, ...data }))
     .catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
   return true; // async response

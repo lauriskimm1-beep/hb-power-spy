@@ -277,9 +277,15 @@ function renderPages() {
       const dom = document.createElement('span'); dom.className = 'pid'; dom.textContent = p.productDomain || '';
       prod.append(openProd, dom);
     } else if (p.pageId) {
-      openProd.href = libFor(p, 'ALL');
-      openProd.title = "Ouvre ses publicités puis passe tout seul à la page produit de la première. Le lien est gardé pour la prochaine fois.";
-      openProd.addEventListener('click', () => { chrome.storage.local.set({ pendingProduct: { pageId: String(p.pageId), at: Date.now() } }); });
+      openProd.href = '#';
+      openProd.removeAttribute('target');
+      openProd.title = 'Ouvre la page produit de la boutique (le lien est lu dans ses publicités, puis gardé)';
+      openProd.addEventListener('click', async (e) => {
+        e.preventDefault();
+        openProd.textContent = 'Ouverture…';
+        const r = await send({ type: 'findProduct', pageId: String(p.pageId) });
+        openProd.textContent = r.ok ? 'Ouvrir la page produit' : 'Réessayer';
+      });
       prod.append(openProd);
     }
 

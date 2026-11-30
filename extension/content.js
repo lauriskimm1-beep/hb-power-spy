@@ -410,32 +410,51 @@
   // (the dashboard then links straight to it) and, when the dashboard asked for it, go there.
 
   const told = new Set();
-  let pending = null; // { pageId, at } set by the dashboard's "Ouvrir la page produit"
+  const pending = null; // kept for the scan loop below; the jump is now done by the finder tab
   function noteLanding(ad) {
     if (!ad.pageId || !ad.landingUrl) return;
     if (!told.has(ad.pageId)) { told.add(ad.pageId); send({ type: 'learnSite', pageId: ad.pageId, url: ad.landingUrl }); }
-    if (pending && pending.pageId === ad.pageId) {
-      const url = ad.landingUrl;
-      pending = null;
-      chrome.storage.local.remove('pendingProduct');
-      toast('Page produit trouvée, ouverture…', 'ok');
-      setTimeout(() => { location.href = url; }, 600);
+  }
+
+  // Store links on the page: the ads' "l.facebook.com" redirect links first, then any link that leaves Meta.
+  const META_HOST = /(^|\.)(facebook|fb|instagram|whatsapp|messenger|meta|threads)\.(com|me|net)$|(^|\.)fbcdn\.net$|(^|\.)(wa|fb|m)\.me$/i;
+  function storeLinks() {
+    const redirect = [];
+    const direct = [];
+    for (const a of document.querySelectorAll('a[href]')) {
+      if (a.closest('.ssx-bar, .ssx-panel, .ssx-toasts')) continue;
+      let u;
+      try { u = new URL(a.getAttribute('href'), location.href); } catch (_) { continue; }
+      if (/(^|\.)l\.facebook\.com$|^lm\.facebook\.com$/i.test(u.hostname) && u.searchParams.get('u')) {
+        try { const t = new URL(u.searchParams.get('u')); if (/^https?:$/.test(t.protocol) && !META_HOST.test(t.hostname)) redirect.push(t.href); } catch (_) { /* ignore */ }
+      } else if (/^https?:$/.test(u.protocol) && !META_HOST.test(u.hostname) && a.closest('[data-ssx-id]')) {
+        direct.push(u.href);
+      }
     }
+    const list = redirect.length ? redirect : direct;
+    if (!list.length) return '';
+    const n = {};
+    for (const x of list) { const h = new URL(x).hostname; n[h] = (n[h] || 0) + 1; }
+    const best = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+    return list.find((x) => new URL(x).hostname === best);
   }
-  async function checkPending() {
-    try {
-      const { pendingProduct: p } = await chrome.storage.local.get('pendingProduct');
-      if (!p || !VIEW_PAGE_ID || p.pageId !== VIEW_PAGE_ID || Date.now() - p.at > 90000) return;
-      pending = p;
-      toast('Recherche de la page produit dans ses publicités…');
-      setTimeout(() => {
-        if (!pending) return;
-        pending = null;
-        chrome.storage.local.remove('pendingProduct');
-        toast('Aucun lien de boutique trouvé dans ces publicités.', 'err');
-      }, 25000);
-    } catch (_) { /* ignore */ }
+
+  // This tab was opened by "Ouvrir la page produit": find the store link, then the tab becomes the product page.
+  async function runFinder() {
+    if (!VIEW_PAGE_ID) return;
+    const r = await send({ type: 'finderCheck' });
+    if (!r.ok || r.pageId !== VIEW_PAGE_ID) return;
+    const until = Date.now() + 30000;
+    const tick = async () => {
+      const url = storeLinks();
+      if (url) { await send({ type: 'productFound', url }); return; }
+      if (Date.now() > until) { await send({ type: 'productNotFound' }); toast('Aucun lien de boutique trouvé dans ces publicités.', 'err'); return; }
+      window.scrollBy(0, 600); // more ads load as the page scrolls
+      setTimeout(tick, 900);
+    };
+    tick();
   }
+  async function checkPending() { /* replaced by runFinder */ }
 
   function paintAll() {
     document.querySelectorAll('[data-ssx-id]').forEach((r) => r.__ssxPaint && r.__ssxPaint());
@@ -564,7 +583,7 @@
   }
 
   buildPanel();
-  checkPending().then(refreshState).then(scan);
+  refreshState().then(() => { scan(); if (state.role) runFinder(); });
   new MutationObserver((muts) => {
     if (muts.every((m) => m.target.closest && m.target.closest('.ssx-bar, .ssx-panel, .ssx-toasts'))) return;
     schedule();
