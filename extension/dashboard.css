@@ -3,13 +3,15 @@
   --text: #1F1633; --muted: #6B6480; --danger: #9b2c2c;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; }
+html { height: 100%; }
+body { min-height: 100%; }
 body {
   display: grid; grid-template-columns: 240px 1fr;
   background: var(--bg); color: var(--text);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-.side { background: var(--mauve); color: #fff; padding: 18px 14px; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 0; height: 100vh; }
+.side { background: var(--mauve); color: #fff; padding: 18px 14px; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 0; align-self: start; height: 100vh; box-sizing: border-box; overflow-y: auto; }
 .logo { display: flex; gap: 10px; align-items: center; }
 .logo b { display: block; color: #fff; font-size: 17px; }
 .logo small { opacity: .75; font-size: 11px; }
