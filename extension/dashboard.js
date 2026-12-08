@@ -125,8 +125,8 @@ function renderAds() {
 
 // ---- pages ----------------------------------------------------------------
 
-const COUNTRY_NAMES = { US: 'États-Unis', GB: 'Royaume-Uni', CA: 'Canada', AU: 'Australie', ZM: 'Zambie', ZW: 'Zimbabwe', ZA: 'Afrique du Sud', TZ: 'Tanzanie', KE: 'Kenya', UG: 'Ouganda', MA: 'Maroc', CI: "Côte d'Ivoire", SN: 'Sénégal', ALL: 'Tous pays' };
-const COUNTRY_ORDER = ['ZM', 'ZW', 'ZA', 'TZ', 'KE', 'UG'];
+const COUNTRY_NAMES = { US: 'États-Unis', GB: 'Royaume-Uni', CA: 'Canada', AU: 'Australie', ZM: 'Zambie', ZW: 'Zimbabwe', ZA: 'Afrique du Sud', TZ: 'Tanzanie', KE: 'Kenya', UG: 'Ouganda', MA: 'Maroc', CI: "Côte d'Ivoire", SN: 'Sénégal', SS: 'Soudan du Sud', ALL: 'Tous pays' };
+const COUNTRY_ORDER = ['ZM', 'ZW', 'ZA', 'TZ', 'KE', 'UG', 'SS'];
 const DROP_ORDER = ['US', 'GB', 'CA', 'AU'];
 // The Pages screen shows one of two lists: the cash-on-delivery stores (with the pages the user
 // added) or the dropshippers, who take card payment.
@@ -380,7 +380,7 @@ async function importJson(text) {
   const have = new Set((cur.presets || []).map((p) => p.url));
   const merged = [...(cur.presets || [])];
   for (const p of data.presets || []) {
-    if (!p || typeof p.url !== 'string' || !p.url.startsWith('https://www.facebook.com/ads/library/')) continue;
+    if (!p || typeof p.url !== 'string' || !/^https:\/\/([a-z0-9-]+\.)?facebook\.com\/ads\/library\//.test(p.url)) continue;
     if (!have.has(p.url)) { merged.push(p); have.add(p.url); presets++; }
   }
   put.presets = merged;
