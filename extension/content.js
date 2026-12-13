@@ -95,6 +95,55 @@
 
   const visibleLines = (root) => (root.innerText || '').split('\n').map((s) => s.trim()).filter(Boolean);
 
+  // ---- running time ---------------------------------------------------------
+  // "Started running on 3 Dec 2026" -> a day. Only dates that cannot be misread are accepted
+  // (month written as a word, or dd.mm.yyyy); anything else gives no date rather than a wrong one.
+  const MONTHS = [
+    ['jan', 'ene', 'gen', 'يناير'], ['feb', 'fév', 'fev', 'فبراير'], ['mar', 'mär', 'مارس'],
+    ['apr', 'avr', 'abr', 'أبريل', 'ابريل'], ['may', 'mai', 'mag', 'مايو'], ['jun', 'juin', 'giu', 'يونيو'],
+    ['jul', 'juil', 'lug', 'يوليو'], ['aug', 'aoû', 'aou', 'ago', 'أغسطس', 'اغسطس'], ['sep', 'set', 'سبتمبر'],
+    ['oct', 'okt', 'out', 'ott', 'أكتوبر', 'اكتوبر'], ['nov', 'نوفمبر'], ['dec', 'déc', 'dic', 'dez', 'ديسمبر'],
+  ];
+  const monthOf = (word) => {
+    const w = String(word || '').toLowerCase();
+    return MONTHS.findIndex((names) => names.some((n) => w.startsWith(n))) + 1;
+  };
+  const dayStamp = (y, m, d) => {
+    if (!(y >= 2000 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+    const t = new Date(Date.UTC(y, m - 1, d));
+    return t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? t.getTime() : null;
+  };
+  const DATE_RE = /(\d{1,2})\.(\d{1,2})\.(\d{4})|(\d{1,2})\s+(?:de\s+)?([^\d\s,.·–—-]+)\.?,?\s+(?:de\s+)?(\d{4})|([^\d\s,.·–—-]+)\.?\s+(\d{1,2}),?\s+(\d{4})/g;
+  function datesIn(text) {
+    const t = String(text || '').replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+    const out = [];
+    for (const m of t.matchAll(DATE_RE)) {
+      const stamp = m[1] ? dayStamp(+m[3], +m[2], +m[1])
+        : m[4] ? dayStamp(+m[6], monthOf(m[5]), +m[4])
+        : dayStamp(+m[9], monthOf(m[7]), +m[8]);
+      if (stamp !== null) out.push(stamp);
+    }
+    return out;
+  }
+  const DAY_MS = 86400000;
+  const today = () => { const n = new Date(); return Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()); };
+  const fmtDay = (stamp) => { const d = new Date(stamp); const p2 = (n) => String(n).padStart(2, '0'); return `${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`; };
+  // { from, to, days }: "to" is null while the ad is still running. Null when the card shows no readable date.
+  function runInfo(lines) {
+    const start = lines.map((l) => l.match(START_RE)).find(Boolean);
+    if (start) {
+      const from = datesIn(start[2])[0];
+      const days = from === undefined ? -1 : Math.round((today() - from) / DAY_MS);
+      return days >= 0 ? { from, to: null, days } : null;
+    }
+    for (const l of lines) {
+      if (l.length > 60 || !/[-–—]/.test(l)) continue;
+      const ds = datesIn(l);
+      if (ds.length === 2 && ds[1] >= ds[0]) return { from: ds[0], to: ds[1], days: Math.round((ds[1] - ds[0]) / DAY_MS) + 1 };
+    }
+    return null;
+  }
+
   function decodeLanding(href) {
     try {
       const u = new URL(href, location.href);
@@ -111,6 +160,8 @@
     ad.status = (lines.find((l) => STATUS_RE.test(l)) || '').trim();
     const start = lines.map((l) => l.match(START_RE)).find(Boolean);
     ad.started = start ? start[2].trim() : '';
+    const run = runInfo(lines);
+    if (run) { ad.startedOn = new Date(run.from).toISOString().slice(0, 10); if (run.to) ad.endedOn = new Date(run.to).toISOString().slice(0, 10); }
 
     // advertiser page: first facebook.com link that is not the library itself
     let pageA = null;
@@ -299,6 +350,22 @@
       pill.setAttribute('aria-label', active ? 'Publicité active' : 'Publicité inactive');
       bar.appendChild(pill);
     }
+    // How long the ad has been running, from the dates Meta prints on the card.
+    const run = runInfo(visibleLines(root));
+    let runLine = null;
+    if (run) {
+      const n = run.days;
+      const days = el('span', 'ssx-days');
+      // A line of its own under the buttons: the cards are too narrow for one more pill beside them.
+      const plural = n > 1 ? 's' : '';
+      const full = run.to
+        ? `A tourné ${n} jour${plural} · du ${fmtDay(run.from)} au ${fmtDay(run.to)}`
+        : (n === 0 ? `Lancée aujourd'hui · ${fmtDay(run.from)}` : `${n} jour${plural} actif${plural} · depuis le ${fmtDay(run.from)}`);
+      days.dataset.label = full;
+      days.setAttribute('aria-label', full);
+      days.title = 'Dates affichées par Meta sur cette publicité';
+      runLine = days;
+    }
     bar.appendChild(el('span', 'ssx-grow'));
 
     const saveBtn = button('ssx-icon ssx-save', 'Enregistrer cette publicité', async (b) => {
@@ -401,6 +468,7 @@
     noteLanding(first);
 
     bar.append(saveBtn, dlWrap, optWrap);
+    if (runLine) bar.appendChild(runLine);
     root.prepend(bar);
     paint();
   }

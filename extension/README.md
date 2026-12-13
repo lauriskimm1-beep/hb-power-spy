@@ -4,6 +4,7 @@ Extension Chrome pour la Bibliothèque publicitaire Meta (facebook.com/ads/libra
 
 ## Ce qu'elle fait
 - Une ligne au-dessus de chaque publicité : l'état (**Active**), l'icône **Enregistrer**, **Télécharger** (la flèche à côté choisit vidéo, image ou tout) et le bouton **Options** (enregistrer la page, voir toutes ses pubs, ouvrir la page ou le site, copier le lien ou le texte, ouvrir le dashboard).
+- Sous cette ligne, **depuis combien de jours la publicité tourne** et sa date de début (« 10 jours actifs · depuis le 03/12/2026 »), lues sur les dates que Meta affiche. Meta ne publie pas le budget dépensé : il n'est donc pas affiché.
 - Un panneau « HB Power Spy » en bas à gauche : **enregistrer le filtre en cours** (pays, mot-clé, statut, média, dates) et le rouvrir en un clic.
 - Un **dashboard** (icône de l'extension → « Ouvrir le dashboard ») : publicités enregistrées avec miniature, texte, CTA, domaine, tags et notes ; pages enregistrées ; filtres ; export / import.
 - Les fichiers téléchargés vont dans `Téléchargements/HB_Power_Spy/<Page>_<ID>.mp4`.

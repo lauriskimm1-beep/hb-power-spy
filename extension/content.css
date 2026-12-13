@@ -1,6 +1,6 @@
 /* HB Power Spy - styles injected in the Meta Ad Library. Everything is prefixed ssx-. */
 .ssx-bar {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
   padding: 6px 8px; margin: 0;
   background: #fff; border-bottom: 1px solid #EEE8FA;
   font: 600 12px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -16,6 +16,12 @@
 .ssx-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .ssx-status::after { content: attr(data-label); }
 .ssx-status.ssx-active { background: #E7F6EC; color: #17753A; }
+/* Running time, on a line of its own under the buttons: also drawn by CSS, for the same reason. */
+.ssx-days {
+  flex: 0 0 100%; box-sizing: border-box;
+  padding: 1px 2px 0; color: #4C1D95; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ssx-days::after { content: attr(data-label); }
 
 .ssx-btn {
   all: unset; box-sizing: border-box; cursor: pointer;
