@@ -15,6 +15,7 @@ async function load() {
   db.presets = all.presets || [];
   db.seedCheckedAt = all.seedCheckedAt || '';
   db.dropCheckedAt = all.dropCheckedAt || '';
+  db.seeds = (all.seedsList && Array.isArray(all.seedsList.rows)) ? all.seedsList : { checkedAt: '', rows: [] };
   db.seedVersion = all.seedVersion || '';
   db.updateStatus = all.updateStatus || null;
   db.settings = { autoDownload: false, folder: 'HB Power Spy', ...(all.settings || {}) };
@@ -405,7 +406,57 @@ function renderBanner() {
   el.append(document.createTextNode(`Une nouvelle version de l'extension est disponible (vous avez la ${chrome.runtime.getManifest().version}). `), a,
     document.createTextNode(' - remplacez le dossier de l\'extension par le nouveau, puis rechargez-la dans la page des extensions.'));
 }
-function renderAll() { renderAccess(); renderAds(); renderPages(); renderPresets(); renderSettings(); renderBanner(); }
+// ---- Seeds Spy: seed sellers in Africa (stores) and the worldwide dropshippers who sell seeds ----
+const SEED_SORT = new Set(['africaAds', 'seedAds', 'codAds']);
+function filteredSeeds() {
+  const q = $('#seeds-q').value.trim().toLowerCase();
+  const region = $('#seeds-region').value, kind = $('#seeds-kind').value;
+  const k = SEED_SORT.has($('#seeds-sort').value) ? $('#seeds-sort').value : 'africaAds';
+  return db.seeds.rows
+    .filter((r) => (!region || r.region === region) && (!kind || r.kind === kind)
+      && (!q || [r.pageName, r.region, r.kind, ...r.ads.map((a) => a.title)].join(' ').toLowerCase().includes(q)))
+    // stores first, then the worldwide dropshippers
+    .sort((a, b) => ((a.list === 'drop') - (b.list === 'drop')) || (b[k] - a[k]) || a.pageName.localeCompare(b.pageName));
+}
+function renderSeeds() {
+  const rows = db.seeds.rows;
+  $('#n-seeds').textContent = rows.length;
+  const stores = rows.filter((r) => r.list !== 'drop');
+  $('#seeds-sub').textContent = rows.length
+    ? `${stores.length} pages qui vendent des graines en Afrique (${stores.filter((r) => r.codAds > 0).length} parlent de paiement à la livraison) et ${rows.length - stores.length} dropshippers mondiaux · comptées le ${db.seeds.checkedAt}`
+    : '';
+  fillSelect($('#seeds-region'), Array.from(new Set(rows.map((r) => r.region).filter(Boolean))).sort(), 'Toutes les régions');
+  fillSelect($('#seeds-kind'), Array.from(new Set(rows.map((r) => r.kind).filter(Boolean))).sort(), 'Tous les types');
+  const list = filteredSeeds();
+  const body = $('#seeds-table tbody');
+  body.textContent = '';
+  $('#seeds-empty').hidden = list.length > 0;
+  $('#seeds-table').hidden = list.length === 0;
+  const td = (...kids) => { const c = document.createElement('td'); c.append(...kids); return c; };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  for (const r of list) {
+    const tr = document.createElement('tr');
+    const name = el('div', 'pname');
+    name.append(el('b', '', r.pageName || r.pageId), document.createElement('br'), el('small', 'muted', r.region || ''));
+    const kind = el('span', 'chip' + (r.list === 'drop' ? ' other' : ''), r.kind || '');
+    name.append(document.createElement('br'), kind);
+    const ads = el('div', 'seed-ads');
+    r.ads.forEach((a, i) => {
+      const link = el('a', 'seed-ad');
+      link.href = 'https://www.facebook.com/ads/library/?id=' + encodeURIComponent(a.id);
+      link.target = '_blank'; link.rel = 'noopener';
+      link.append(el('b', '', r.ads.length > 1 ? `Pub ${i + 1}` : 'Pub trouvée'), el('small', '', ` ${a.title || '(sans titre)'} · « ${a.kw} »`));
+      ads.append(link);
+    });
+    const lib = el('a', 'btn', 'Ouvrir dans Ad Library');
+    lib.href = 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&media_type=all&search_type=page&view_all_page_id=' + encodeURIComponent(r.pageId);
+    lib.target = '_blank'; lib.rel = 'noopener';
+    tr.append(td(name), td(el('b', 'num', String(r.africaAds)), el('small', 'muted', ` / ${r.allAds} au total`)), td(String(r.seedAds)), td(String(r.codAds)), td(ads), td(lib));
+    body.append(tr);
+  }
+}
+
+function renderAll() { renderAccess(); renderAds(); renderPages(); renderSeeds(); renderPresets(); renderSettings(); renderBanner(); }
 
 function show(view) {
   if (!isAdmin() && (view === 'data' || view === 'settings')) view = 'pages';
@@ -425,6 +476,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $$('#nav button').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
   ['#ads-q', '#ads-country', '#ads-media', '#ads-tag', '#ads-sort'].forEach((s) => $(s).addEventListener('input', renderAds));
   ['#pages-q', '#pages-country', '#pages-src'].forEach((s) => $(s).addEventListener('input', renderPages));
+  ['#seeds-q', '#seeds-region', '#seeds-kind', '#seeds-sort'].forEach((s) => $(s).addEventListener('input', renderSeeds));
   $('#pages-update').addEventListener('click', async (e) => {
     e.target.disabled = true; e.target.textContent = 'Vérification...';
     await send({ type: 'checkUpdate' });
@@ -476,7 +528,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderAll();
   if (!db.updateStatus || Date.now() - db.updateStatus.at > 6 * 3600 * 1000) send({ type: 'checkUpdate' });
   const first = (location.hash || '').slice(1);
-  show(['ads', 'pages', 'drop', 'presets', 'data', 'settings'].includes(first) ? first : (db.role === 'team' ? 'pages' : 'ads'));
+  show(['ads', 'pages', 'drop', 'seeds', 'presets', 'data', 'settings'].includes(first) ? first : (db.role === 'team' ? 'pages' : 'ads'));
   chrome.storage.onChanged.addListener(async (_c, area) => {
     if (area !== 'local') return;
     const before = db.role;

@@ -255,7 +255,33 @@ function validSeed(seed) {
     });
   }
   const checkedAt = String(seed.checkedAt || seed.version.slice(4)).slice(0, 10);
-  return { version: seed.version, checkedAt, pages, hasDrop, dropCheckedAt: hasDrop ? String(seed.dropCheckedAt || checkedAt).slice(0, 10) : '' };
+  const seeds = validSeeds(seed);
+  return { version: seed.version, checkedAt, pages, hasDrop, dropCheckedAt: hasDrop ? String(seed.dropCheckedAt || checkedAt).slice(0, 10) : '', seeds };
+}
+
+// Third, optional list: `seeds`, the seed sellers shown in the "Seeds Spy" tab. Kept apart from the page
+// records (one storage key), so it never mixes with the COD and dropshipper lists.
+const SEED_KINDS = new Set(['store', 'drop']);
+function validSeeds(seed) {
+  if (!Array.isArray(seed.seeds) || !seed.seeds.length || seed.seeds.length > 3000) return null;
+  const at = String(seed.seedsCheckedAt || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(at)) return null;
+  const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : 0);
+  const txt = (v, n) => String(v || '').slice(0, n);
+  const rows = [];
+  const seen = new Set();
+  for (const p of seed.seeds) {
+    if (!p || !/^\d{5,20}$/.test(String(p.pageId)) || seen.has(String(p.pageId))) continue;
+    seen.add(String(p.pageId));
+    rows.push({
+      pageId: String(p.pageId), pageName: txt(p.pageName, 200), list: SEED_KINDS.has(p.list) ? p.list : 'store',
+      region: txt(p.region, 120), kind: txt(p.kind, 80),
+      africaAds: num(p.africaAds), seedAds: num(p.seedAds), codAds: num(p.codAds), allAds: num(p.allAds),
+      ads: (Array.isArray(p.ads) ? p.ads : []).filter((a) => a && /^\d{5,25}$/.test(String(a.id))).slice(0, 3)
+        .map((a) => ({ id: String(a.id), title: txt(a.title, 120), kw: txt(a.kw, 60) })),
+    });
+  }
+  return rows.length ? { checkedAt: at, rows } : null;
 }
 
 async function applySeed(rawSeed) {
@@ -266,6 +292,8 @@ async function applySeed(rawSeed) {
   const now = Date.now();
   const put = { seedVersion: seed.version, seedCheckedAt: seed.checkedAt };
   if (seed.hasDrop) put.dropCheckedAt = seed.dropCheckedAt;
+  // A file without the seeds list says nothing about it: the one already loaded stays.
+  if (seed.seeds) { put.seedsList = seed.seeds; put.seedsCheckedAt = seed.seeds.checkedAt; }
   const fromList = (p) => !!p && (p.source === 'cod-list' || p.source === 'drop-list');
   const ids = new Set();
   let added = 0;
@@ -305,14 +333,16 @@ async function applySeed(rawSeed) {
 // browser does not have yet: an older copy of the extension may have loaded the same file without it.
 function seedIsNews(cur, seed) {
   if (!cur.seedVersion || cur.seedVersion < seed.version) return true;
+  if (cur.seedVersion !== seed.version) return false;
   const drop = Array.isArray(seed.dropshippers) && seed.dropshippers.length ? String(seed.dropCheckedAt || seed.checkedAt || '') : '';
-  return cur.seedVersion === seed.version && !!drop && (cur.dropCheckedAt || '') < drop;
+  const seeds = Array.isArray(seed.seeds) && seed.seeds.length ? String(seed.seedsCheckedAt || '') : '';
+  return (!!drop && (cur.dropCheckedAt || '') < drop) || (!!seeds && (cur.seedsCheckedAt || '') < seeds);
 }
 
 // Bundled list: used at first install, or when the extension itself ships a newer list.
 async function ensureSeed() {
   const seed = await (await fetch(chrome.runtime.getURL('seed-pages.json'))).json();
-  const cur = await get(['seedVersion', 'dropCheckedAt']);
+  const cur = await get(['seedVersion', 'dropCheckedAt', 'seedsCheckedAt']);
   if (!seedIsNews(cur, seed)) return { seeded: 0, version: cur.seedVersion };
   return applySeed(seed);
 }
@@ -331,7 +361,7 @@ async function checkUpdate() {
     let data;
     try { data = await res.json(); } catch (_) { throw new Error('la liste en ligne ne peut pas être lue'); }
     if (!validSeed(data)) throw new Error('la liste en ligne est invalide');
-    const cur = await get(['seedVersion', 'dropCheckedAt']);
+    const cur = await get(['seedVersion', 'dropCheckedAt', 'seedsCheckedAt']);
     if (!seedIsNews(cur, data)) {
       Object.assign(status, { ok: true, version: cur.seedVersion, message: 'liste à jour' });
     } else {

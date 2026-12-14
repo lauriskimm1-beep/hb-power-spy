@@ -65,7 +65,7 @@ les deux minutes. Les données enregistrées sont gardées.
 | Dossier | Contenu |
 |---|---|
 | `extension/` | Le code de l'extension (Manifest V3, sans dépendance) |
-| `data/pages.json` | Les pages suivies avec leur nombre de publicités actives au dernier comptage : boutiques à paiement à la livraison par pays (`pages`) et gros dropshippers à paiement par carte (`dropshippers`) |
+| `data/pages.json` | Les pages suivies avec leur nombre de publicités actives au dernier comptage : boutiques à paiement à la livraison par pays (`pages`), gros dropshippers à paiement par carte (`dropshippers`) et vendeurs de graines en Afrique (`seeds`, onglet Seeds Spy) |
 | `data/access.json` | Les empreintes des accès valides (jamais les noms ni les mots de passe) |
 | `dist/` | Le zip prêt à installer |
 | `install-mac.sh` | L'installation avec mise à jour automatique pour Mac |
