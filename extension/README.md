@@ -1,11 +1,11 @@
-# HB Power Spy - Ad Library Saver (v0.13.0)
+# HB Power Spy - Ad Library Saver (v0.13.1)
 
 Extension Chrome pour la Bibliothèque publicitaire Meta (facebook.com/ads/library).
 
 ## Ce qu'elle fait
-- Une ligne au-dessus de chaque publicité : l'état (**Active**), l'icône **Enregistrer**, le bouton vert **Page**
-  (enregistre la page de l'annonceur dans **Mes pages** en un clic, pendant que vous faites défiler ; cliquer encore la
-  retire), **Télécharger** (la flèche à côté choisit vidéo, image ou tout) et le bouton **Options** (enregistrer la page, voir toutes ses pubs, ouvrir la page ou le site, copier le lien ou le texte, ouvrir le dashboard).
+- Une ligne au-dessus de chaque publicité : l'état (**Active**), deux boutons côte à côte : **Pub** (mauve : enregistre cette publicité dans l'onglet
+  **Publicités** ; cliquer encore la retire) et **Page** (vert : enregistre la page de l'annonceur dans
+  **Mes pages** en un clic, pendant que vous faites défiler ; cliquer encore la retire), **Télécharger** (la flèche à côté choisit vidéo, image ou tout) et le bouton **Options** (enregistrer la page, voir toutes ses pubs, ouvrir la page ou le site, copier le lien ou le texte, ouvrir le dashboard).
 - Sous cette ligne, **depuis combien de jours la publicité tourne** et sa date de début (« 10 jours actifs · depuis le 03/12/2026 »), lues sur les dates que Meta affiche. Meta ne publie pas le budget dépensé : il n'est donc pas affiché.
 - Un panneau « HB Power Spy » en bas à gauche : **enregistrer le filtre en cours** (pays, mot-clé, statut, média, dates) et le rouvrir en un clic.
 - Un **dashboard** (icône de l'extension → « Ouvrir le dashboard ») : publicités enregistrées avec miniature, texte, CTA, domaine, tags et notes ; **Mes pages** (les pages enregistrées avec le bouton « Page », la dernière en premier, pour y revenir et voir leurs publicités) ; filtres ; export / import.

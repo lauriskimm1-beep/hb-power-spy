@@ -36,8 +36,10 @@
 .ssx-btn[disabled] { opacity: .5; cursor: progress; }
 .ssx-ic { display: block; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .ssx-icon { width: 32px; padding: 0; }
-.ssx-save.ssx-on { color: #6D28D9; border-color: #6D28D9; background: #F1EBFD; }
-.ssx-save.ssx-on .ssx-ic { fill: currentColor; }
+/* "Pub": saves the ad in "Publicités" */
+.ssx-save { padding: 0 9px 0 7px; color: #5B21B6; border-color: #C9B8F0; }
+.ssx-save.ssx-on { color: #fff; border-color: #6D28D9; background: #6D28D9; }
+.ssx-save.ssx-on:hover { background: #5B21B6; border-color: #5B21B6; }
 .ssx-btn[hidden] { display: none; }
 /* "Page": saves the advertiser's page in "Mes pages" */
 .ssx-page { padding: 0 9px 0 7px; color: #0F5132; border-color: #A7D7BC; }

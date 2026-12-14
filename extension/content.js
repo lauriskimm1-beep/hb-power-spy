@@ -370,10 +370,12 @@
     }
     bar.appendChild(el('span', 'ssx-grow'));
 
-    const saveBtn = button('ssx-icon ssx-save', 'Enregistrer cette publicité', async (b) => {
+    // Two clear buttons side by side: "Pub" saves this ad (tab Publicités), "Page" saves its page (tab Mes pages).
+    const adLabel = el('span', null, 'Pub');
+    const saveBtn = button('ssx-save', 'Enregistrer cette publicité', async (b) => {
       if (state.adIds.has(id)) {
         const r = await send({ type: 'removeAd', id });
-        if (r.ok) { state.adIds.delete(id); toast('Publicité retirée'); }
+        if (r.ok) { state.adIds.delete(id); toast('Publicité retirée de « Publicités »'); }
       } else {
         b.disabled = true;
         const ad = extract(root, id);
@@ -382,11 +384,11 @@
         if (r.ok) {
           state.adIds.add(id);
           const dl = r.download && r.download.started ? ` · ${r.download.started.length} téléchargement(s)` : '';
-          toast('Publicité enregistrée' + dl, 'ok');
+          toast('Publicité enregistrée dans « Publicités »' + dl, 'ok');
         } else toast('Erreur : ' + r.error, 'err');
       }
       paint();
-    }, icon('bookmark'));
+    }, icon('bookmark'), adLabel);
 
     // kind: 'all' | 'video' | 'image'
     async function download(kind) {
@@ -469,7 +471,8 @@
       const saved = state.adIds.has(id);
       saveBtn.classList.toggle('ssx-on', saved);
       saveBtn.setAttribute('aria-pressed', String(saved));
-      saveBtn.title = saved ? 'Publicité enregistrée — cliquer pour la retirer' : 'Enregistrer cette publicité';
+      saveBtn.replaceChildren(icon(saved ? 'check' : 'bookmark'), adLabel);
+      saveBtn.title = saved ? 'Publicité enregistrée dans « Publicités » — cliquer pour la retirer' : 'Enregistrer cette publicité (onglet « Publicités » du dashboard)';
       saveBtn.setAttribute('aria-label', saveBtn.title);
       const pSaved = !!root.__ssxKey && state.savedKeys.has(root.__ssxKey);
       pageBtn.classList.toggle('ssx-on', pSaved);
