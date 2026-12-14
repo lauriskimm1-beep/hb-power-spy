@@ -1,4 +1,4 @@
-# HB Power Spy - Ad Library Saver (v0.12.0)
+# HB Power Spy - Ad Library Saver (v0.12.1)
 
 Extension Chrome pour la Bibliothèque publicitaire Meta (facebook.com/ads/library).
 
@@ -23,6 +23,7 @@ L'onglet **Pages** du dashboard contient les boutiques suivies : Zambie, Zimbabw
 - Onglet **Seeds Spy** (sous Dropshippers) : les pages qui vendent des graines en Afrique et les dropshippers mondiaux
   qui en vendent, avec leurs publicités actives en Afrique, leurs pubs graines et paiement à la livraison, le lien de
   la publicité où chaque page a été trouvée et le bouton « Ouvrir dans Ad Library ». Filtres par région et par type.
+  La recherche continue tous les jours : les nouvelles pages trouvées portent la pastille « Nouveau ».
 - Quand une nouvelle version de l'extension existe, un bandeau jaune l'annonce avec le lien de téléchargement.
 - En secours : Paramètres → « Importer une liste à la main ».
 

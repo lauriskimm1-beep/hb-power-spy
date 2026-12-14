@@ -276,6 +276,7 @@ function validSeeds(seed) {
     rows.push({
       pageId: String(p.pageId), pageName: txt(p.pageName, 200), list: SEED_KINDS.has(p.list) ? p.list : 'store',
       region: txt(p.region, 120), kind: txt(p.kind, 80),
+      addedAt: /^\d{4}-\d{2}-\d{2}$/.test(String(p.addedAt || '')) ? String(p.addedAt) : '',
       africaAds: num(p.africaAds), seedAds: num(p.seedAds), codAds: num(p.codAds), allAds: num(p.allAds),
       ads: (Array.isArray(p.ads) ? p.ads : []).filter((a) => a && /^\d{5,25}$/.test(String(a.id))).slice(0, 3)
         .map((a) => ({ id: String(a.id), title: txt(a.title, 120), kw: txt(a.kw, 60) })),

@@ -408,12 +408,14 @@ function renderBanner() {
 }
 // ---- Seeds Spy: seed sellers in Africa (stores) and the worldwide dropshippers who sell seeds ----
 const SEED_SORT = new Set(['africaAds', 'seedAds', 'codAds']);
+// Added by the last update of the list (the daily research keeps adding the seed sellers it finds).
+const isNewSeed = (r) => !!r.addedAt && r.addedAt === db.seeds.checkedAt;
 function filteredSeeds() {
   const q = $('#seeds-q').value.trim().toLowerCase();
-  const region = $('#seeds-region').value, kind = $('#seeds-kind').value;
+  const region = $('#seeds-region').value, kind = $('#seeds-kind').value, onlyNew = $('#seeds-new').value === 'new';
   const k = SEED_SORT.has($('#seeds-sort').value) ? $('#seeds-sort').value : 'africaAds';
   return db.seeds.rows
-    .filter((r) => (!region || r.region === region) && (!kind || r.kind === kind)
+    .filter((r) => (!region || r.region === region) && (!kind || r.kind === kind) && (!onlyNew || isNewSeed(r))
       && (!q || [r.pageName, r.region, r.kind, ...r.ads.map((a) => a.title)].join(' ').toLowerCase().includes(q)))
     // stores first, then the worldwide dropshippers
     .sort((a, b) => ((a.list === 'drop') - (b.list === 'drop')) || (b[k] - a[k]) || a.pageName.localeCompare(b.pageName));
@@ -423,7 +425,7 @@ function renderSeeds() {
   $('#n-seeds').textContent = rows.length;
   const stores = rows.filter((r) => r.list !== 'drop');
   $('#seeds-sub').textContent = rows.length
-    ? `${stores.length} pages qui vendent des graines en Afrique (${stores.filter((r) => r.codAds > 0).length} parlent de paiement à la livraison) et ${rows.length - stores.length} dropshippers mondiaux · comptées le ${db.seeds.checkedAt}`
+    ? `${stores.length} pages qui vendent des graines en Afrique (${stores.filter((r) => r.codAds > 0).length} parlent de paiement à la livraison) et ${rows.length - stores.length} dropshippers mondiaux · mise à jour du ${db.seeds.checkedAt}${rows.some(isNewSeed) ? ` : ${rows.filter(isNewSeed).length} nouvelle(s)` : ''}`
     : '';
   fillSelect($('#seeds-region'), Array.from(new Set(rows.map((r) => r.region).filter(Boolean))).sort(), 'Toutes les régions');
   fillSelect($('#seeds-kind'), Array.from(new Set(rows.map((r) => r.kind).filter(Boolean))).sort(), 'Tous les types');
@@ -440,6 +442,7 @@ function renderSeeds() {
     name.append(el('b', '', r.pageName || r.pageId), document.createElement('br'), el('small', 'muted', r.region || ''));
     const kind = el('span', 'chip' + (r.list === 'drop' ? ' other' : ''), r.kind || '');
     name.append(document.createElement('br'), kind);
+    if (isNewSeed(r)) { const nw = el('span', 'chip new', 'Nouveau'); nw.title = 'Ajoutée le ' + r.addedAt; name.append(' ', nw); }
     const ads = el('div', 'seed-ads');
     r.ads.forEach((a, i) => {
       const link = el('a', 'seed-ad');
@@ -476,7 +479,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $$('#nav button').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
   ['#ads-q', '#ads-country', '#ads-media', '#ads-tag', '#ads-sort'].forEach((s) => $(s).addEventListener('input', renderAds));
   ['#pages-q', '#pages-country', '#pages-src'].forEach((s) => $(s).addEventListener('input', renderPages));
-  ['#seeds-q', '#seeds-region', '#seeds-kind', '#seeds-sort'].forEach((s) => $(s).addEventListener('input', renderSeeds));
+  ['#seeds-q', '#seeds-region', '#seeds-kind', '#seeds-new', '#seeds-sort'].forEach((s) => $(s).addEventListener('input', renderSeeds));
   $('#pages-update').addEventListener('click', async (e) => {
     e.target.disabled = true; e.target.textContent = 'Vérification...';
     await send({ type: 'checkUpdate' });
