@@ -24,6 +24,7 @@
     <div class="logo"><img src="icons/icon128.png" alt="" width="42" height="42"><div><b>HB Power Spy</b><small>Bibliothèque publicitaire</small></div></div>
     <nav id="nav">
       <button data-view="ads" class="on">Publicités <span id="n-ads" class="pill">0</span></button>
+      <button data-view="saved">Mes pages <span id="n-saved" class="pill">0</span></button>
       <button data-view="pages">Pages Afrique <span id="n-pages" class="pill">0</span></button>
       <button data-view="drop">Dropshippers <span id="n-drop" class="pill">0</span></button>
       <button data-view="seeds">Seeds Spy <span id="n-seeds" class="pill">0</span></button>
@@ -73,22 +74,23 @@
         <thead><tr><th>Page</th><th title="Toutes les publicités actives de la page dans la Bibliothèque publicitaire, tous pays confondus">Total pubs actives</th><th title="Publicités actives dans chaque pays suivi">Par pays</th><th id="pages-pay-head" title="Paiement à la livraison (cash on delivery)">Paiement à la livraison</th><th title="La page produit de la boutique, lue dans ses publicités">Page produit</th><th>Ad Library</th><th class="admin-only">Note</th><th></th></tr></thead>
         <tbody></tbody>
       </table></div>
-      <div id="pages-empty" class="empty" hidden><b>Aucune page</b><p>Dans la Bibliothèque publicitaire, ouvrez « Options » au-dessus d'une publicité puis « Enregistrer la page », ou cliquez « Vérifier la mise à jour ».</p></div>
+      <div id="pages-empty" class="empty" hidden><b>Aucune page</b><p id="pages-empty-txt">Dans la Bibliothèque publicitaire, cliquez « Page » au-dessus d'une publicité pour enregistrer sa page, ou cliquez « Vérifier la mise à jour ».</p></div>
     </section>
 
     <section id="view-seeds" class="view" hidden>
       <header><h1>Seeds Spy</h1><p id="seeds-sub"></p></header>
       <div class="toolbar">
-        <input id="seeds-q" type="search" placeholder="Rechercher une page, un pays, un titre de pub...">
-        <select id="seeds-region"><option value="">Toutes les régions</option></select>
+        <input id="seeds-q" type="search" placeholder="Rechercher une page, un pays, une zone, un titre de pub...">
+        <select id="seeds-zone"><option value="">Toutes les zones</option></select>
+        <select id="seeds-region"><option value="">Tous les pays</option></select>
         <select id="seeds-kind"><option value="">Tous les types</option></select>
         <select id="seeds-new"><option value="">Toutes les pages</option><option value="new">Nouvelles (dernière mise à jour)</option></select>
         <select id="seeds-sort">
-          <option value="africaAds">Plus de pubs en Afrique</option><option value="seedAds">Plus de pubs graines</option><option value="codAds">Plus de pubs paiement à la livraison</option>
+          <option value="regionAds">Plus de pubs dans ses pays</option><option value="africaAds">Plus de pubs en Afrique</option><option value="seedAds">Plus de pubs graines</option><option value="codAds">Plus de pubs paiement à la livraison</option>
         </select>
       </div>
       <div class="table-wrap"><table id="seeds-table">
-        <thead><tr><th>Page</th><th title="Publicités actives de la page dans les pays d'Afrique">Pubs Afrique</th><th title="Publicités actives qui parlent de graines">Pubs graines</th><th title="Publicités actives qui parlent de paiement à la livraison">Paiement à la livraison</th><th>Pubs où la page a été trouvée</th><th>Ad Library</th></tr></thead>
+        <thead><tr><th>Page</th><th title="Publicités actives de la page dans les pays où elle a été trouvée (son groupe de pays)">Pubs dans ses pays</th><th title="Publicités actives de la page dans les pays d'Afrique">Pubs Afrique</th><th title="Publicités actives qui parlent de graines">Pubs graines</th><th title="Publicités actives qui parlent de paiement à la livraison">Paiement à la livraison</th><th>Pubs où la page a été trouvée</th><th>Ad Library</th></tr></thead>
         <tbody></tbody>
       </table></div>
       <div id="seeds-empty" class="empty" hidden><b>Aucune page</b><p>La liste Seeds Spy arrive avec la mise à jour de la liste : cliquez « Vérifier la mise à jour » dans Pages Afrique.</p></div>

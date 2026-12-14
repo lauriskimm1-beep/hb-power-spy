@@ -38,6 +38,12 @@
 .ssx-icon { width: 32px; padding: 0; }
 .ssx-save.ssx-on { color: #6D28D9; border-color: #6D28D9; background: #F1EBFD; }
 .ssx-save.ssx-on .ssx-ic { fill: currentColor; }
+.ssx-btn[hidden] { display: none; }
+/* "Page": saves the advertiser's page in "Mes pages" */
+.ssx-page { padding: 0 9px 0 7px; color: #0F5132; border-color: #A7D7BC; }
+.ssx-page:hover { background: #ECF8F1; border-color: #6BBF90; }
+.ssx-page.ssx-on { color: #fff; background: #198754; border-color: #198754; }
+.ssx-page.ssx-on:hover { background: #157347; border-color: #157347; }
 
 .ssx-dd { position: relative; display: inline-flex; }
 .ssx-split .ssx-dl { width: 32px; padding: 0; border-radius: 8px 0 0 8px; }

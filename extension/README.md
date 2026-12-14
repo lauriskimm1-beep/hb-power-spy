@@ -1,12 +1,14 @@
-# HB Power Spy - Ad Library Saver (v0.12.1)
+# HB Power Spy - Ad Library Saver (v0.13.0)
 
 Extension Chrome pour la Bibliothèque publicitaire Meta (facebook.com/ads/library).
 
 ## Ce qu'elle fait
-- Une ligne au-dessus de chaque publicité : l'état (**Active**), l'icône **Enregistrer**, **Télécharger** (la flèche à côté choisit vidéo, image ou tout) et le bouton **Options** (enregistrer la page, voir toutes ses pubs, ouvrir la page ou le site, copier le lien ou le texte, ouvrir le dashboard).
+- Une ligne au-dessus de chaque publicité : l'état (**Active**), l'icône **Enregistrer**, le bouton vert **Page**
+  (enregistre la page de l'annonceur dans **Mes pages** en un clic, pendant que vous faites défiler ; cliquer encore la
+  retire), **Télécharger** (la flèche à côté choisit vidéo, image ou tout) et le bouton **Options** (enregistrer la page, voir toutes ses pubs, ouvrir la page ou le site, copier le lien ou le texte, ouvrir le dashboard).
 - Sous cette ligne, **depuis combien de jours la publicité tourne** et sa date de début (« 10 jours actifs · depuis le 03/12/2026 »), lues sur les dates que Meta affiche. Meta ne publie pas le budget dépensé : il n'est donc pas affiché.
 - Un panneau « HB Power Spy » en bas à gauche : **enregistrer le filtre en cours** (pays, mot-clé, statut, média, dates) et le rouvrir en un clic.
-- Un **dashboard** (icône de l'extension → « Ouvrir le dashboard ») : publicités enregistrées avec miniature, texte, CTA, domaine, tags et notes ; pages enregistrées ; filtres ; export / import.
+- Un **dashboard** (icône de l'extension → « Ouvrir le dashboard ») : publicités enregistrées avec miniature, texte, CTA, domaine, tags et notes ; **Mes pages** (les pages enregistrées avec le bouton « Page », la dernière en premier, pour y revenir et voir leurs publicités) ; filtres ; export / import.
 - Les fichiers téléchargés vont dans `Téléchargements/HB_Power_Spy/<Page>_<ID>.mp4`.
 
 ## Liste des pages (mise à jour automatique)
@@ -20,9 +22,10 @@ L'onglet **Pages** du dashboard contient les boutiques suivies : Zambie, Zimbabw
 - **Mise à jour automatique** : la liste en ligne est relue toutes les 6 heures et à l'ouverture du dashboard.
   Les nouvelles boutiques portent la pastille « Nouveau », les chiffres sont rafraîchis, vos notes sont gardées.
   Rien à installer, aucun compte à connecter.
-- Onglet **Seeds Spy** (sous Dropshippers) : les pages qui vendent des graines en Afrique et les dropshippers mondiaux
-  qui en vendent, avec leurs publicités actives en Afrique, leurs pubs graines et paiement à la livraison, le lien de
-  la publicité où chaque page a été trouvée et le bouton « Ouvrir dans Ad Library ». Filtres par région et par type.
+- Onglet **Seeds Spy** (sous Dropshippers) : les pages qui vendent des graines dans tous les pays (Afrique, Europe,
+  Amériques, Golfe & Moyen-Orient, Asie, Océanie) et les dropshippers mondiaux qui en vendent, avec leurs publicités
+  actives dans leurs pays et en Afrique, leurs pubs graines et paiement à la livraison, le lien de la publicité où
+  chaque page a été trouvée et le bouton « Ouvrir dans Ad Library ». Filtres par zone, par pays et par type.
   La recherche continue tous les jours : les nouvelles pages trouvées portent la pastille « Nouveau ».
 - Quand une nouvelle version de l'extension existe, un bandeau jaune l'annonce avec le lien de téléchargement.
 - En secours : Paramètres → « Importer une liste à la main ».

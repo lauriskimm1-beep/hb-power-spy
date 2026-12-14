@@ -129,11 +129,14 @@ function renderAds() {
 const COUNTRY_NAMES = { US: 'États-Unis', GB: 'Royaume-Uni', CA: 'Canada', AU: 'Australie', ZM: 'Zambie', ZW: 'Zimbabwe', ZA: 'Afrique du Sud', TZ: 'Tanzanie', KE: 'Kenya', UG: 'Ouganda', MA: 'Maroc', CI: "Côte d'Ivoire", SN: 'Sénégal', SS: 'Soudan du Sud', ALL: 'Tous pays' };
 const COUNTRY_ORDER = ['ZM', 'ZW', 'ZA', 'TZ', 'KE', 'UG', 'SS'];
 const DROP_ORDER = ['US', 'GB', 'CA', 'AU'];
-// The Pages screen shows one of two lists: the cash-on-delivery stores (with the pages the user
-// added) or the dropshippers, who take card payment.
+// The Pages screen shows one of three lists: the cash-on-delivery stores (with the pages the user
+// added), the dropshippers, who take card payment, or "Mes pages": the pages the user saved from the
+// Ad Library cards ("Page" button) to come back and spy on them, whatever list they are in.
 let pagesMode = 'cod';
 const isDrop = (p) => p.source === 'drop-list';
-const modePages = () => db.pages.filter((p) => isDrop(p) === (pagesMode === 'drop'));
+const fromAList = (p) => p.source === 'cod-list' || isDrop(p);
+const isMine = (p) => !!p.starred || !fromAList(p);
+const modePages = () => (pagesMode === 'saved' ? db.pages.filter(isMine) : db.pages.filter((p) => isDrop(p) === (pagesMode === 'drop')));
 const CARD_TITLE = "Carte : dropshipper. Ses publicités ne parlent pas de paiement à la livraison et tournent surtout dans des pays où l'on paie en ligne. La page produit n'a pas été ouverte pour le confirmer.";
 const TIER_LABEL = { A: 'Oui', B: 'En partie', C: 'À vérifier' };
 const FLAGS = new Set('dz ao bj bw bf bi cv cm cf td km cd cg ci dj eg gq er sz et ga gm gh gn gw ke ls lr ly mg mw ml mr mu ma mz na ne ng rw st sn sc sl so za ss sd tz tg tn ug zm zw fr us gb de es it ae sa qa kw tr ca au be ch pt nl in pk bd'.split(' '));
@@ -176,21 +179,28 @@ function filteredPages() {
       if (q && ![p.pageName, p.pageId, p.note, (p.titles || []).join(' ')].join(' ').toLowerCase().includes(q)) return false;
       return true;
     })
-    .sort((a, b) => (cc
-      ? ((b.stats || {})[cc] || 0) - ((a.stats || {})[cc] || 0)
-      : totalAds(b) - totalAds(a)) || (b.savedAt || 0) - (a.savedAt || 0));
+    .sort(pagesMode === 'saved' && !cc
+      // Mes pages: the last saved first
+      ? (a, b) => (b.starredAt || b.savedAt || 0) - (a.starredAt || a.savedAt || 0)
+      : (a, b) => (cc
+        ? ((b.stats || {})[cc] || 0) - ((a.stats || {})[cc] || 0)
+        : totalAds(b) - totalAds(a)) || (b.savedAt || 0) - (a.savedAt || 0));
 }
 
 function renderPages() {
-  const drop = pagesMode === 'drop';
+  const drop = pagesMode === 'drop', saved = pagesMode === 'saved';
   const all = modePages();
   $('#n-pages').textContent = db.pages.filter((p) => !isDrop(p)).length;
   $('#n-drop').textContent = db.pages.filter(isDrop).length;
-  $('#pages-title').textContent = drop ? 'Dropshippers' : 'Pages Afrique';
+  $('#n-saved').textContent = db.pages.filter(isMine).length;
+  $('#pages-title').textContent = saved ? 'Mes pages' : drop ? 'Dropshippers' : 'Pages Afrique';
   $('#pages-pay-head').textContent = drop ? 'Paiement' : 'Paiement à la livraison';
   $('#pages-pay-head').title = drop ? CARD_TITLE : 'Paiement à la livraison (cash on delivery)';
-  $$('#pages-src option[data-cod]').forEach((o) => { o.hidden = drop; o.disabled = drop; });
-  if (drop && ['cod-list', 'mine'].includes($('#pages-src').value)) $('#pages-src').value = '';
+  $$('#pages-src option[data-cod]').forEach((o) => { o.hidden = drop || saved; o.disabled = drop || saved; });
+  if ((drop || saved) && ['cod-list', 'mine'].includes($('#pages-src').value)) $('#pages-src').value = '';
+  $('#pages-empty-txt').textContent = saved
+    ? "Dans la Bibliothèque publicitaire, cliquez « Page » au-dessus d'une publicité : sa page arrive ici, pour y revenir et voir ses publicités."
+    : "Dans la Bibliothèque publicitaire, cliquez « Page » au-dessus d'une publicité pour enregistrer sa page, ou cliquez « Vérifier la mise à jour ».";
   const order = drop ? DROP_ORDER : COUNTRY_ORDER;
   const present = new Set(all.flatMap(pageCountries));
   const codes = [...order.filter((c) => present.has(c)), ...Array.from(present).filter((c) => !order.includes(c)).sort()];
@@ -205,7 +215,9 @@ function renderPages() {
   const list = filteredPages();
   const counted = drop ? db.dropCheckedAt : db.seedCheckedAt;
   const seedDate = counted ? ` · ${drop ? 'dropshippers (paiement par carte) comptés' : 'liste COD comptée'} le ${counted}` : '';
-  $('#pages-sub').textContent = `${list.length} sur ${all.length} page(s)${cc ? ' · ' + cname(cc) + ', triées par publicités actives' : ''}${seedDate}. Cliquez sur un pays pour ouvrir ses publicités actives dans Meta.`;
+  $('#pages-sub').textContent = saved
+    ? `${list.length} sur ${all.length} page(s) enregistrée(s) avec le bouton « Page » de la Bibliothèque publicitaire, la dernière en premier. Cliquez sur un pays pour ouvrir ses publicités actives dans Meta.`
+    : `${list.length} sur ${all.length} page(s)${cc ? ' · ' + cname(cc) + ', triées par publicités actives' : ''}${seedDate}. Cliquez sur un pays pour ouvrir ses publicités actives dans Meta.`;
   const st = db.updateStatus;
   const stEl = $('#pages-status');
   const newCount = all.filter((p) => p.newIn && p.newIn === db.seedVersion).length;
@@ -295,10 +307,12 @@ function renderPages() {
     note.addEventListener('change', async () => { p.note = note.value; await chrome.storage.local.set({ ['page:' + p.key]: p }); });
     // The team does not change the lists: it can only take back a page it added itself.
     const ownPage = p.source !== 'cod-list' && !isDrop(p);
-    const del = isAdmin() || ownPage ? document.createElement('button') : null;
+    // In "Mes pages", "Retirer" only takes the page out of Mes pages (a page of a list stays in its list).
+    const del = saved || isAdmin() || ownPage ? document.createElement('button') : null;
     if (del) {
       del.className = 'btn'; del.textContent = 'Retirer';
-      del.addEventListener('click', () => send({ type: 'removePage', key: p.key }));
+      del.title = saved ? 'Retirer de « Mes pages »' : 'Retirer la page';
+      del.addEventListener('click', () => send(saved ? { type: 'unstarPage', key: p.key } : { type: 'removePage', key: p.key }));
     }
 
     tr.append(td(nameBox), td(total), td(chips), td(p.tier || isDrop(p) ? cod : ''), td(prod), td(openLib), ...(isAdmin() ? [td(note)] : []), td(del));
@@ -406,17 +420,19 @@ function renderBanner() {
   el.append(document.createTextNode(`Une nouvelle version de l'extension est disponible (vous avez la ${chrome.runtime.getManifest().version}). `), a,
     document.createTextNode(' - remplacez le dossier de l\'extension par le nouveau, puis rechargez-la dans la page des extensions.'));
 }
-// ---- Seeds Spy: seed sellers in Africa (stores) and the worldwide dropshippers who sell seeds ----
-const SEED_SORT = new Set(['africaAds', 'seedAds', 'codAds']);
+// ---- Seeds Spy: seed sellers in every country (stores, by zone) and the worldwide dropshippers who sell seeds ----
+const SEED_SORT = new Set(['regionAds', 'africaAds', 'seedAds', 'codAds']);
+const SEED_ZONES = ['Afrique', 'Europe', 'Amériques', 'Golfe & Moyen-Orient', 'Asie', 'Océanie', 'Monde'];
+const zoneRank = (z) => { const i = SEED_ZONES.indexOf(z); return i < 0 ? SEED_ZONES.length : i; };
 // Added by the last update of the list (the daily research keeps adding the seed sellers it finds).
 const isNewSeed = (r) => !!r.addedAt && r.addedAt === db.seeds.checkedAt;
 function filteredSeeds() {
   const q = $('#seeds-q').value.trim().toLowerCase();
-  const region = $('#seeds-region').value, kind = $('#seeds-kind').value, onlyNew = $('#seeds-new').value === 'new';
-  const k = SEED_SORT.has($('#seeds-sort').value) ? $('#seeds-sort').value : 'africaAds';
+  const zone = $('#seeds-zone').value, region = $('#seeds-region').value, kind = $('#seeds-kind').value, onlyNew = $('#seeds-new').value === 'new';
+  const k = SEED_SORT.has($('#seeds-sort').value) ? $('#seeds-sort').value : 'regionAds';
   return db.seeds.rows
-    .filter((r) => (!region || r.region === region) && (!kind || r.kind === kind) && (!onlyNew || isNewSeed(r))
-      && (!q || [r.pageName, r.region, r.kind, ...r.ads.map((a) => a.title)].join(' ').toLowerCase().includes(q)))
+    .filter((r) => (!zone || r.zone === zone) && (!region || r.region === region) && (!kind || r.kind === kind) && (!onlyNew || isNewSeed(r))
+      && (!q || [r.pageName, r.region, r.zone, r.kind, ...r.ads.map((a) => a.title)].join(' ').toLowerCase().includes(q)))
     // stores first, then the worldwide dropshippers
     .sort((a, b) => ((a.list === 'drop') - (b.list === 'drop')) || (b[k] - a[k]) || a.pageName.localeCompare(b.pageName));
 }
@@ -424,10 +440,14 @@ function renderSeeds() {
   const rows = db.seeds.rows;
   $('#n-seeds').textContent = rows.length;
   const stores = rows.filter((r) => r.list !== 'drop');
+  const zones = Array.from(new Set(rows.map((r) => r.zone).filter(Boolean))).sort((a, b) => zoneRank(a) - zoneRank(b) || a.localeCompare(b));
+  const byZone = zones.filter((z) => z !== 'Monde').map((z) => `${z} ${stores.filter((r) => r.zone === z).length}`).join(' · ');
   $('#seeds-sub').textContent = rows.length
-    ? `${stores.length} pages qui vendent des graines en Afrique (${stores.filter((r) => r.codAds > 0).length} parlent de paiement à la livraison) et ${rows.length - stores.length} dropshippers mondiaux · mise à jour du ${db.seeds.checkedAt}${rows.some(isNewSeed) ? ` : ${rows.filter(isNewSeed).length} nouvelle(s)` : ''}`
+    ? `${stores.length} pages qui vendent des graines (${byZone}; ${stores.filter((r) => r.codAds > 0).length} parlent de paiement à la livraison) et ${rows.length - stores.length} dropshippers mondiaux · mise à jour du ${db.seeds.checkedAt}${rows.some(isNewSeed) ? ` : ${rows.filter(isNewSeed).length} nouvelle(s)` : ''}`
     : '';
-  fillSelect($('#seeds-region'), Array.from(new Set(rows.map((r) => r.region).filter(Boolean))).sort(), 'Toutes les régions');
+  fillSelect($('#seeds-zone'), zones, 'Toutes les zones');
+  const zone = $('#seeds-zone').value;
+  fillSelect($('#seeds-region'), Array.from(new Set(rows.filter((r) => !zone || r.zone === zone).map((r) => r.region).filter(Boolean))).sort(), 'Tous les pays');
   fillSelect($('#seeds-kind'), Array.from(new Set(rows.map((r) => r.kind).filter(Boolean))).sort(), 'Tous les types');
   const list = filteredSeeds();
   const body = $('#seeds-table tbody');
@@ -439,7 +459,7 @@ function renderSeeds() {
   for (const r of list) {
     const tr = document.createElement('tr');
     const name = el('div', 'pname');
-    name.append(el('b', '', r.pageName || r.pageId), document.createElement('br'), el('small', 'muted', r.region || ''));
+    name.append(el('b', '', r.pageName || r.pageId), document.createElement('br'), el('small', 'muted', [r.zone, r.region].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ')));
     const kind = el('span', 'chip' + (r.list === 'drop' ? ' other' : ''), r.kind || '');
     name.append(document.createElement('br'), kind);
     if (isNewSeed(r)) { const nw = el('span', 'chip new', 'Nouveau'); nw.title = 'Ajoutée le ' + r.addedAt; name.append(' ', nw); }
@@ -454,7 +474,7 @@ function renderSeeds() {
     const lib = el('a', 'btn', 'Ouvrir dans Ad Library');
     lib.href = 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&media_type=all&search_type=page&view_all_page_id=' + encodeURIComponent(r.pageId);
     lib.target = '_blank'; lib.rel = 'noopener';
-    tr.append(td(name), td(el('b', 'num', String(r.africaAds)), el('small', 'muted', ` / ${r.allAds} au total`)), td(String(r.seedAds)), td(String(r.codAds)), td(ads), td(lib));
+    tr.append(td(name), td(el('b', 'num', String(r.regionAds)), el('small', 'muted', ` / ${r.allAds} au total`)), td(String(r.africaAds)), td(String(r.seedAds)), td(String(r.codAds)), td(ads), td(lib));
     body.append(tr);
   }
 }
@@ -463,9 +483,9 @@ function renderAll() { renderAccess(); renderAds(); renderPages(); renderSeeds()
 
 function show(view) {
   if (!isAdmin() && (view === 'data' || view === 'settings')) view = 'pages';
-  const section = view === 'drop' ? 'pages' : view;
+  const section = view === 'drop' || view === 'saved' ? 'pages' : view;
   if (section === 'pages') {
-    const mode = view === 'drop' ? 'drop' : 'cod';
+    const mode = view === 'drop' ? 'drop' : view === 'saved' ? 'saved' : 'cod';
     if (mode !== pagesMode) { pagesMode = mode; $('#pages-q').value = ''; $('#pages-country').value = ''; $('#pages-src').value = ''; }
     renderPages();
   }
@@ -479,7 +499,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $$('#nav button').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
   ['#ads-q', '#ads-country', '#ads-media', '#ads-tag', '#ads-sort'].forEach((s) => $(s).addEventListener('input', renderAds));
   ['#pages-q', '#pages-country', '#pages-src'].forEach((s) => $(s).addEventListener('input', renderPages));
-  ['#seeds-q', '#seeds-region', '#seeds-kind', '#seeds-new', '#seeds-sort'].forEach((s) => $(s).addEventListener('input', renderSeeds));
+  ['#seeds-q', '#seeds-zone', '#seeds-region', '#seeds-kind', '#seeds-new', '#seeds-sort'].forEach((s) => $(s).addEventListener('input', renderSeeds));
   $('#pages-update').addEventListener('click', async (e) => {
     e.target.disabled = true; e.target.textContent = 'Vérification...';
     await send({ type: 'checkUpdate' });
@@ -531,7 +551,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderAll();
   if (!db.updateStatus || Date.now() - db.updateStatus.at > 6 * 3600 * 1000) send({ type: 'checkUpdate' });
   const first = (location.hash || '').slice(1);
-  show(['ads', 'pages', 'drop', 'seeds', 'presets', 'data', 'settings'].includes(first) ? first : (db.role === 'team' ? 'pages' : 'ads'));
+  show(['ads', 'saved', 'pages', 'drop', 'seeds', 'presets', 'data', 'settings'].includes(first) ? first : (db.role === 'team' ? 'pages' : 'ads'));
   chrome.storage.onChanged.addListener(async (_c, area) => {
     if (area !== 'local') return;
     const before = db.role;

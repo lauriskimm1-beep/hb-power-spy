@@ -118,6 +118,9 @@ async function savePage(page) {
     note: (prev && prev.note) || page.note || '',
     countries: Array.from(new Set([...(prev && prev.countries || []), ...(page.country ? [page.country] : [])])),
     savedAt: (prev && prev.savedAt) || now,
+    // "Mes pages": the pages the user saved to come back to, from the Ad Library cards. A page of the
+    // COD or dropshipper list stays in its list and is marked as well.
+    starred: true, starredAt: (prev && prev.starred && prev.starredAt) || now,
     updatedAt: now,
   };
   delete merged.country;
@@ -206,15 +209,30 @@ async function recheckAccess() {
 }
 const currentRole = async () => { const { access } = await get('access'); return access && access.role ? access.role : ''; };
 
+const fromAList = (p) => !!p && (p.source === 'cod-list' || p.source === 'drop-list');
+// A page is in "Mes pages" when the user saved it, or added it before v0.13 (it is in no list).
+const isMine = (p) => !!p && (!!p.starred || !fromAList(p));
+
+// Take a page out of "Mes pages": a page of a list goes back to being only in its list, any other is removed.
+async function unstarPage(key) {
+  const k = 'page:' + key;
+  const prev = (await get(k))[k];
+  if (!prev) return { removed: false };
+  if (fromAList(prev)) { await set({ [k]: { ...prev, starred: false, starredAt: 0, updatedAt: Date.now() } }); return { removed: false, unstarred: true }; }
+  await chrome.storage.local.remove(k);
+  return { removed: true };
+}
+
 async function getState() {
   const all = await get(null);
   const adIds = [];
   const pageKeys = [];
+  const savedPageKeys = [];
   for (const k of Object.keys(all)) {
     if (k.startsWith('ad:')) adIds.push(k.slice(3));
-    else if (k.startsWith('page:')) pageKeys.push(k.slice(5));
+    else if (k.startsWith('page:')) { pageKeys.push(k.slice(5)); if (isMine(all[k])) savedPageKeys.push(k.slice(5)); }
   }
-  return { adIds, pageKeys, presets: all.presets || [], settings: { ...DEFAULT_SETTINGS, ...(all.settings || {}) }, role: (all.access && all.access.role) || '', user: (all.access && all.access.user) || '' };
+  return { adIds, pageKeys, savedPageKeys, presets: all.presets || [], settings: { ...DEFAULT_SETTINGS, ...(all.settings || {}) }, role: (all.access && all.access.role) || '', user: (all.access && all.access.user) || '' };
 }
 
 // ---- Page list: bundled copy + automatic updates from the project's GitHub repository ----------
@@ -263,7 +281,7 @@ function validSeed(seed) {
 // records (one storage key), so it never mixes with the COD and dropshipper lists.
 const SEED_KINDS = new Set(['store', 'drop']);
 function validSeeds(seed) {
-  if (!Array.isArray(seed.seeds) || !seed.seeds.length || seed.seeds.length > 3000) return null;
+  if (!Array.isArray(seed.seeds) || !seed.seeds.length || seed.seeds.length > 5000) return null;
   const at = String(seed.seedsCheckedAt || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(at)) return null;
   const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : 0);
@@ -276,8 +294,11 @@ function validSeeds(seed) {
     rows.push({
       pageId: String(p.pageId), pageName: txt(p.pageName, 200), list: SEED_KINDS.has(p.list) ? p.list : 'store',
       region: txt(p.region, 120), kind: txt(p.kind, 80),
+      // zone: Afrique, Europe, Amériques, Golfe & Moyen-Orient, Asie, Océanie, or Monde for the dropshippers
+      // (lists from before v0.13 only had African stores).
+      zone: txt(p.zone, 40) || (p.list === 'drop' ? 'Monde' : 'Afrique'),
       addedAt: /^\d{4}-\d{2}-\d{2}$/.test(String(p.addedAt || '')) ? String(p.addedAt) : '',
-      africaAds: num(p.africaAds), seedAds: num(p.seedAds), codAds: num(p.codAds), allAds: num(p.allAds),
+      africaAds: num(p.africaAds), regionAds: p.regionAds === undefined ? num(p.africaAds) : num(p.regionAds), seedAds: num(p.seedAds), codAds: num(p.codAds), allAds: num(p.allAds),
       ads: (Array.isArray(p.ads) ? p.ads : []).filter((a) => a && /^\d{5,25}$/.test(String(a.id))).slice(0, 3)
         .map((a) => ({ id: String(a.id), title: txt(a.title, 120), kw: txt(a.kw, 60) })),
     });
@@ -315,6 +336,9 @@ async function applySeed(rawSeed) {
       newIn: isNew ? seed.version : (prev && prev.newIn === seed.version ? prev.newIn : ''),
       firstSeen: (prev && prev.firstSeen) || seed.checkedAt,
       note: (prev && prev.note) || '',
+      // a page the user had saved stays in "Mes pages" when it comes into a list
+      starred: !!(prev && (prev.starred || !fromList(prev))),
+      starredAt: prev && (prev.starred || !fromList(prev)) ? (prev.starredAt || prev.savedAt || now) : 0,
       savedAt: (prev && prev.savedAt) || now, updatedAt: now,
     };
   }
@@ -517,6 +541,7 @@ const handlers = {
   saveAd: (m) => saveAd(m.ad),
   removeAd: async (m) => { await chrome.storage.local.remove('ad:' + m.id); return { removed: true }; },
   savePage: (m) => savePage(m.page),
+  unstarPage: (m) => unstarPage(String(m.key || '')),
   removePage: async (m) => { await chrome.storage.local.remove('page:' + m.key); return { removed: true }; },
   pageKey: async (m) => ({ key: pageKey(m.page) }),
   savePreset: (m) => savePreset(m),

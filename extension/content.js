@@ -26,7 +26,7 @@
   const STATUS_RE = /^(Active|Actif|Activo|Aktiv|نشط|Inactive|Inactif|Inactivo|غير نشط)$/i;
   const SPONSORED_RE = /^(Sponsored|Sponsorisé|Sponsorisée|Publicidad|Gesponsert|ممول|مُموَّل)$/i;
 
-  const state = { adIds: new Set(), pageKeys: new Set(), presets: [], settings: {}, role: '' };
+  const state = { adIds: new Set(), pageKeys: new Set(), savedKeys: new Set(), presets: [], settings: {}, role: '' };
   // On "all the ads of one page", the address carries that page's id.
   const VIEW_PAGE_ID = (() => { const v = new URLSearchParams(location.search).get('view_all_page_id') || ''; return /^\d{5,20}$/.test(v) ? v : ''; })();
 
@@ -256,6 +256,8 @@
     bookmark: 'M7 3.5h10a1 1 0 0 1 1 1V20.5l-6-3.8-6 3.8V4.5a1 1 0 0 1 1-1z',
     download: 'M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14',
     caret: 'M7 10l5 5 5-5',
+    store: 'M4 9.5l1.6-5h12.8L20 9.5M4 9.5h16M5 9.5v10h14v-10M9.5 19.5v-5h5v5',
+    check: 'M5 12.5l4.5 4.5L19 7.5',
   };
   function icon(name, size) {
     const s = document.createElementNS(SVG, 'svg');
@@ -421,14 +423,15 @@
       if (!ad.pageName && !ad.pageId) { toast('Page introuvable sur cette carte', 'err'); return; }
       const key = await pageKeyOf(ad);
       root.__ssxKey = key;
-      if (key && state.pageKeys.has(key)) {
-        const r = await send({ type: 'removePage', key });
-        if (r.ok) { state.pageKeys.delete(key); toast('Page retirée'); }
+      if (key && state.savedKeys.has(key)) {
+        const r = await send({ type: 'unstarPage', key });
+        if (r.ok) { state.savedKeys.delete(key); if (r.removed) state.pageKeys.delete(key); toast('Page retirée de « Mes pages »'); }
       } else {
         const r = await send({ type: 'savePage', page: pageOf(ad) });
         if (r.ok) {
           state.pageKeys.add(r.page.key);
-          toast('Page enregistrée : ' + (ad.pageName || ad.pageId), 'ok');
+          state.savedKeys.add(r.page.key);
+          toast('Page enregistrée dans « Mes pages » : ' + (ad.pageName || ad.pageId), 'ok');
           if (ad.pageId && ad.landingUrl) send({ type: 'learnSite', pageId: ad.pageId, url: ad.landingUrl });
         }
         else toast('Erreur : ' + r.error, 'err');
@@ -440,10 +443,10 @@
     const optBtn = button('ssx-options', 'Options de cette publicité', (b) => {
       const ad = extract(root, id);
       const hasPage = !!(ad.pageName || ad.pageId);
-      const pSaved = !!root.__ssxKey && state.pageKeys.has(root.__ssxKey);
+      const pSaved = !!root.__ssxKey && state.savedKeys.has(root.__ssxKey);
       const go = (url) => () => window.open(url, '_blank', 'noopener');
       toggleMenu(b, optWrap, [
-        { label: pSaved ? 'Retirer la page ✓' : 'Enregistrer la page', disabled: !hasPage, run: togglePage },
+        { label: pSaved ? 'Retirer la page de « Mes pages » ✓' : 'Enregistrer la page', disabled: !hasPage, run: togglePage },
         { label: 'Voir toutes les pubs de la page', disabled: !hasPage, run: go(pageAdsUrl(ad)) },
         { label: 'Ouvrir la page Facebook', disabled: !ad.pageUrl, run: go(ad.pageUrl) },
         { label: 'Ouvrir le site de la boutique', disabled: !ad.landingUrl, hint: ad.domain || '', run: go(ad.landingUrl) },
@@ -455,19 +458,33 @@
     optBtn.setAttribute('aria-haspopup', 'menu');
     optWrap.appendChild(optBtn);
 
+    // Save the advertiser's page in one click while scrolling, to come back and spy on it ("Mes pages").
+    const pageLabel = el('span', null, 'Page');
+    const pageBtn = button('ssx-page', 'Enregistrer la page', async (b) => {
+      b.disabled = true;
+      try { await togglePage(); } finally { b.disabled = false; paint(); }
+    }, icon('store'), pageLabel);
+
     function paint() {
       const saved = state.adIds.has(id);
       saveBtn.classList.toggle('ssx-on', saved);
       saveBtn.setAttribute('aria-pressed', String(saved));
       saveBtn.title = saved ? 'Publicité enregistrée — cliquer pour la retirer' : 'Enregistrer cette publicité';
       saveBtn.setAttribute('aria-label', saveBtn.title);
+      const pSaved = !!root.__ssxKey && state.savedKeys.has(root.__ssxKey);
+      pageBtn.classList.toggle('ssx-on', pSaved);
+      pageBtn.setAttribute('aria-pressed', String(pSaved));
+      pageBtn.replaceChildren(icon(pSaved ? 'check' : 'store'), pageLabel);
+      pageBtn.title = pSaved ? 'Page enregistrée dans « Mes pages » — cliquer pour la retirer' : 'Enregistrer la page (pour y revenir dans « Mes pages »)';
+      pageBtn.setAttribute('aria-label', pageBtn.title);
     }
     root.__ssxPaint = paint;
     const first = extract(root, id);
-    pageKeyOf(pageOf(first)).then((k) => { root.__ssxKey = k; });
+    pageBtn.hidden = !(first.pageName || first.pageId);
+    pageKeyOf(pageOf(first)).then((k) => { root.__ssxKey = k; paint(); });
     noteLanding(first);
 
-    bar.append(saveBtn, dlWrap, optWrap);
+    bar.append(saveBtn, pageBtn, dlWrap, optWrap);
     if (runLine) bar.appendChild(runLine);
     root.prepend(bar);
     paint();
@@ -591,7 +608,7 @@
 
   function paintPanel() {
     if (!panel) return;
-    panel.__counts.textContent = state.role ? `${state.adIds.size} pubs · ${state.pageKeys.size} pages · ${state.presets.length} filtres` : 'connexion requise';
+    panel.__counts.textContent = state.role ? `${state.adIds.size} pubs · ${state.savedKeys.size} pages · ${state.presets.length} filtres` : 'connexion requise';
     const list = panel.__list;
     list.textContent = '';
     if (!state.role) {
@@ -639,6 +656,7 @@
     if (!r.ok) return;
     state.adIds = new Set(r.adIds);
     state.pageKeys = new Set(r.pageKeys);
+    state.savedKeys = new Set(r.savedPageKeys || []);
     state.presets = r.presets || [];
     state.settings = r.settings || {};
     const had = state.role;
